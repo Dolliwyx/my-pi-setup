@@ -22,9 +22,11 @@ The tracked file list is available with `git ls-files`.
 
 The repository contains these custom definitions:
 
+- `advisor` provides read-only technical second opinions.
 - `explorer` inspects files and code without modifying them.
 - `general` handles bounded tasks when a specialist is unsuitable.
 - `researcher` collects external sources and reports evidence.
+- `verifier` independently checks delivered results.
 - `worker` implements and verifies bounded tasks.
 
 Definitions record their model, thinking level, and instructions; read-only specialists also restrict tools. The saved settings disable built-in subagents.
@@ -39,6 +41,7 @@ Definitions record their model, thinking level, and instructions; read-only spec
 | `minimal-tool-calls.ts` | Renders compact tool calls |
 | `moonshot-balance.ts` | Displays the Moonshot account balance |
 | `notify-done.ts` | Sends completion notifications |
+| `preset.ts` | Manages model and thinking presets |
 | `prompt-timer.ts` | Displays elapsed time for an agent run |
 | `reasoning-cycle.ts` | Changes the thinking level with `Alt+,` and `Alt+.` |
 | `session-diff/` | Displays uncommitted changes since a session baseline with `/diff` |
@@ -47,6 +50,8 @@ Definitions record their model, thinking level, and instructions; read-only spec
 Presence in this repository does not mean an extension is enabled. [`agent/settings.json`](agent/settings.json) disables several of the included extensions.
 
 The [session-diff README](extensions/session-diff/README.md) describes its scope, controls, and test commands.
+
+The repository also includes agent-level instructions (`agent/AGENTS.md`), prompt templates (`agent/prompts/`), and the Claude Code theme (`agent/themes/claude-code.json`). The local finish-sound extension, its tests, and the Pi launcher are intentionally excluded.
 
 ## Configuration limits
 
