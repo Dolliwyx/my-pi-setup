@@ -2,7 +2,7 @@
 name: general
 display_name: General
 description: General-purpose fallback for bounded tasks
-model: openai-codex/gpt-6.1-sol
+model: openai-codex/gpt-6.2-sol
 thinking: medium
 prompt_mode: append
 ---

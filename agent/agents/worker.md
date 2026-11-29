@@ -2,7 +2,7 @@
 name: worker
 display_name: Worker
 description: Implement changes, fix bugs, and execute coding tasks
-model: openai-codex/gpt-6.1-sol
+model: openai-codex/gpt-6.2-sol
 thinking: medium
 prompt_mode: append
 ---

@@ -2,7 +2,7 @@
 name: explorer
 display_name: Explorer
 description: Read-only inspection of files, code, and available context
-model: openai-codex/gpt-6-luna
+model: openai-codex/gpt-6.2-sol
 thinking: medium
 prompt_mode: append
 tools: "read, grep, find, ls, ext:pi-fff/fffind, ext:pi-fff/ffgrep"

@@ -2,7 +2,7 @@
 name: researcher
 display_name: Researcher
 description: External research and source collection
-model: openai-codex/gpt-6.1-sol
+model: openai-codex/gpt-6.2-sol
 thinking: medium
 prompt_mode: append
 extensions: [pi-web-access, pi-fff]
