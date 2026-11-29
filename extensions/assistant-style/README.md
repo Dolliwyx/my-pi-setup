@@ -1,6 +1,8 @@
 # Assistant style
 
-Local Pi extension: a `●` gutter per assistant text block, no generated assistant code-fence rows, and compact sent user-message bands with a `❯` marker and aligned continuation lines. Reads of `SKILL.md` display as **Skill · skill-name**, using the containing directory name. Thinking, tool output, user Markdown, and syntax highlighting remain unchanged; tool execution and model context are unaffected.
+Local Pi extension: a `•` gutter per assistant text block, no generated assistant code-fence rows, and right-aligned, content-sized user bubbles with two columns of horizontal padding and rounded half-cell caps. User and assistant prose share a centered conversation column capped at 100 terminal columns; bubbles use at most 75% of that column. Very narrow terminals and inline image messages retain native layout. Tools, the sticky prompt header, queued steering/follow-up messages, the composer, and its footer share the same column; dialogs retain their native width. Fullscreen mouse coordinates are translated into the centered column. Thinking, tool output, user Markdown, and syntax highlighting remain unchanged.
+
+When a run finishes in the terminal, a line like `Worked for 53s · 13:23` appears in the chat. It measures the run from agent startup through tool calls and retries, and shows the local end time in 24-hour format. The footer is saved in chat history but not sent to the model.
 
 Copy this directory to `~/.pi/agent/extensions/assistant-style/`; Pi discovers `index.ts` automatically. Run `/reload` after installing or editing it. The extension follows the saved `mode: "off"` in `pi-cc-extensions.json`; it works independently when that package is absent.
 

@@ -1,9 +1,7 @@
 {
-  "lastChangelogVersion": "1.5.2",
   "enableInstallTelemetry": false,
   "packages": [
     "npm:@juicesharp/rpiv-ask-user-question",
-    "npm:@juicesharp/rpiv-btw",
     "npm:pi-web-access",
     "npm:@plannotator/pi-extension",
     "npm:@ff-labs/pi-fff",
@@ -14,23 +12,30 @@
     "npm:@narumitw/pi-usage",
     "npm:@zigai/pi-mention-skill",
     "npm:@tintinweb/pi-subagents",
-    "npm:pi-cc-extensions"
+    "npm:pi-cc-extensions",
+    "npm:@pi-archimedes/session-name",
+    "npm:pi-btw"
   ],
+  "archimedes": {
+    "sessionName": {
+      "model": "openai-codex/gpt-6-luna"
+    }
+  },
   "defaultProvider": "openai-codex",
-  "defaultModel": "gpt-6.1-sol",
+  "defaultModel": "gpt-6.2-sol",
   "defaultThinkingLevel": "medium",
-  "hideThinkingBlock": false,
+  "hideThinkingBlock": true,
   "quietStartup": true,
   "enabledModels": [
     "openai-codex/gpt-6-luna",
     "openai-codex/gpt-6.1-terra",
-    "openai-codex/gpt-6.1-sol",
-    "openai-codex/gpt-6-astra"
+    "openai-codex/gpt-6.2-sol",
+    "openai-codex/gpt-6.2-astra"
   ],
   "editorPaddingX": 2,
   "collapseChangelog": false,
   "treeFilterMode": "user-only",
-  "theme": "cc-dark",
+  "theme": "claude-code",
   "extensions": [
     "-extensions/minimal-tool-calls.ts",
     "-extensions/clean-codeblocks.ts",
@@ -42,8 +47,6 @@
   ],
   "skills": [
     "+~/.agents/skills/prototype/SKILL.md",
-    "+~/.agents/skills/improve-codebase-architecture/SKILL.md",
-    "+~/.agents/skills/impeccable/SKILL.md",
     "+~/.agents/skills/handoff/SKILL.md",
     "+~/.agents/skills/grill-with-docs/SKILL.md",
     "-skills/ponytail/SKILL.md"
@@ -53,7 +56,6 @@
     "showTerminalProgress": true
   },
   "steeringMode": "one-at-a-time",
-  "showCacheMissNotices": true,
   "subagents": {
     "disableBuiltins": true
   },
@@ -69,5 +71,16 @@
   "fullscreenExitOutput": "resume-hint",
   "enableSkillCommands": true,
   "cacheWarming": "streaming",
-  "defaultProjectTrust": "ask"
+  "defaultProjectTrust": "ask",
+  "followUpMode": "one-at-a-time",
+  "transport": "auto",
+  "markdown": {
+    "mermaid": "streaming"
+  },
+  "notices": {
+    "cacheMisses": true,
+    "cacheWarming": true,
+    "compactionCosts": true,
+    "reasoningDrops": true
+  }
 }

@@ -6,12 +6,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
 	AssistantMessageComponent,
+	CustomEditor,
+	Theme,
 	UserMessageComponent,
 	getMarkdownTheme,
 	initTheme,
 } from "@earendil-works/pi-coding-agent";
 import { Markdown, visibleWidth } from "@earendil-works/pi-tui";
-import assistantStyle, { createStyleEnabledReader, installAssistantTextRendering } from "../index.ts";
+import assistantStyle, { centerContainer, createStyleEnabledReader, installAssistantTextRendering, installConversationLayout } from "../index.ts";
 
 const fence = "`".repeat(3);
 let styleEnabled = true;
@@ -23,7 +25,7 @@ const message = (content: any[]) => ({
 const text = (value: string) => ({ type: "text", text: value });
 const plain = (component: any, width = 60): string[] =>
 	component.render(width).map((line: string) => stripVTControlCharacters(line).trimEnd());
-const dotCount = (lines: string[]) => lines.filter((line) => line.startsWith(" ● ")).length;
+const dotCount = (lines: string[]) => lines.filter((line) => line.startsWith(" • ")).length;
 const code = (body: string, language = "js") => `${fence}${language}\n${body}\n${fence}`;
 
 beforeEach(() => {
@@ -43,8 +45,26 @@ test("one gutter per text block, not per paragraph; wrapped lines align", () => 
 	]) as any);
 	const lines = plain(component, 24);
 	assert.equal(dotCount(lines), 2);
-	assert(lines.some((line) => line.startsWith("   ") && line.trim() && !line.startsWith(" ● ")));
-	assert(lines.includes(" ● Second block."));
+	assert(lines.some((line) => line.startsWith("   ") && line.trim() && !line.startsWith(" • ")));
+	assert(lines.includes(" • Second block."));
+});
+
+test("assistant headings render without hash prefixes; literal hashes are preserved", () => {
+	const headings = Array.from({ length: 6 }, (_, i) => `${"#".repeat(i + 1)} Heading ${i + 1}`);
+	const component = new AssistantMessageComponent(message([text([...headings, "`### literal`"].join("\n\n"))]) as any);
+	const lines = plain(component).map((line) => line.replace(/^ • /, "").trim()).filter(Boolean);
+	assert.deepEqual(lines, [...headings.map((heading) => heading.replace(/^#+ /, "")), "### literal"]);
+});
+
+test("claude-code uses the accent for bold assistant prose only", () => {
+	const theme = new Theme(
+		{ accent: "#b1b9f9", muted: "#999999", text: "#ffffff", thinkingXhigh: "#c46686" },
+		{ selectedBg: "#264f78" }, "truecolor", { name: "claude-code" },
+	);
+	dispose = installAssistantTextRendering(() => styleEnabled, () => theme);
+	const component = new AssistantMessageComponent(message([text("Plain **Accent** plain")]) as any);
+	const bold = theme.style("Accent", { fg: "accent", bold: true });
+	assert(component.render(60).some((line) => line.includes(`Plain ${bold} plain`)));
 });
 
 test("code fences disappear while source and syntax highlighting remain", () => {
@@ -61,7 +81,7 @@ test("code fences disappear while source and syntax highlighting remain", () => 
 test("a code-only response still receives its text-block gutter", () => {
 	const lines = plain(new AssistantMessageComponent(message([text(code("answer()"))]) as any));
 	assert.equal(dotCount(lines), 1);
-	assert(lines.some((line) => line.startsWith(" ● ") && line.includes("answer()")));
+	assert(lines.some((line) => line.startsWith(" • ") && line.includes("answer()")));
 });
 
 test("literal triple backticks inside longer fences are preserved", () => {
@@ -156,6 +176,133 @@ test("reload and stale disposal do not stack gutters; shutdown restores native o
 	assert(plain(component).some((line) => line.trim() === `${fence}js`));
 });
 
+test("conversation containers render at the same width and translate mouse coordinates", () => {
+	let enabled = true;
+	const container = {
+		render: (width: number) => ["x".repeat(width)],
+		handleMouse: (event: any) => event,
+	};
+	const dispose = centerContainer(container, () => enabled);
+	try {
+		assert.deepEqual(container.render(180), [" ".repeat(40) + "x".repeat(100) + "\x1b[0m" + " ".repeat(40)]);
+		assert.deepEqual(container.render(80), ["x".repeat(80)]);
+		assert.deepEqual(container.handleMouse({ x: 43, width: 180, y: 2 }), { x: 3, width: 100, y: 2 });
+		assert.equal(container.handleMouse({ x: 10, width: 180 }), undefined);
+		enabled = false;
+		assert.deepEqual(container.render(180), ["x".repeat(180)]);
+	} finally {
+		dispose();
+	}
+	assert.deepEqual(container.render(180), ["x".repeat(180)]);
+});
+
+test("highlighted rows reset the background before explicitly painting the right margin", () => {
+	const highlight = "\x1b[48;2;57;59;55m";
+	const container = { render: (width: number) => [highlight + "x".repeat(width)], handleMouse() {} };
+	const dispose = centerContainer(container, () => true);
+	try {
+		const [line] = container.render(181);
+		assert.equal(line, " ".repeat(40) + highlight + "x".repeat(100) + "\x1b[0m" + " ".repeat(41));
+		assert.equal(visibleWidth(line), 181);
+	} finally { dispose(); }
+});
+
+test("mouse inspection uses the same width as transcript rendering and keeps tool caches valid", () => {
+	let enabled = true;
+	class Tool {
+		render(width: number) { return [String(width)]; }
+		childAtRow(row: number, width: number) { return [row, width]; }
+	}
+	const tool = new Tool();
+	const container = (children: any[] = []) => ({ children, render(width: number) { return this.children.flatMap(child => child.render(width)); }, handleMouse() {} });
+	const chat = container([tool]);
+	const tui = { children: [container([container(), container(), chat]), container(), container(), container(), container(), container(), container()] };
+	const dispose = installConversationLayout(tui, () => enabled);
+	try {
+		assert.deepEqual(chat.render(202), [" ".repeat(51) + "100\x1b[0m" + " ".repeat(51)]);
+		assert.deepEqual(tool.render(202), ["100"]);
+		assert.deepEqual(tool.childAtRow(2, 202), [2, 100]);
+		const next = new Tool();
+		chat.children.push(next);
+		chat.render(202);
+		assert.deepEqual(next.render(202), ["100"]);
+		chat.children.shift();
+		chat.render(202);
+		assert.deepEqual(tool.render(202), ["202"]);
+		enabled = false;
+		assert.deepEqual(next.render(202), ["202"]);
+	} finally { dispose(); }
+	assert.deepEqual(chat.render(202), ["202"]);
+});
+
+test("session start discovers an already-mounted UI and reload restores the column", () => {
+	const container = (children: any[] = []) => ({ children, render: (width: number) => ["x".repeat(width)], handleMouse() {} });
+	const chat = container();
+	const pending = container();
+	const editor = container([Object.create(CustomEditor.prototype)]);
+	const footer = container();
+	const tui = { children: [container([container(), container(), chat]), pending, container(), container(), editor, container(), footer] };
+	const ctx = { mode: "tui", hasUI: true, ui: { setWidget(_key: string, factory?: Function) { factory?.(tui); } } };
+	const previous = process.env.PI_CODING_AGENT_DIR;
+	const dir = mkdtempSync(join(tmpdir(), "assistant-style-layout-"));
+	try {
+		process.env.PI_CODING_AGENT_DIR = dir;
+		for (let i = 0; i < 2; i++) {
+			const handlers = new Map<string, Function>();
+			assistantStyle({ registerToolRenderer() {}, registerEntryRenderer() {}, on: (name: string, handler: Function) => handlers.set(name, handler) } as any);
+			handlers.get("session_start")!({}, ctx);
+			for (const target of [chat, pending, editor, footer]) assert.equal(target.render(180)[0], " ".repeat(40) + "x".repeat(100) + "\x1b[0m" + " ".repeat(40));
+			handlers.get("session_shutdown")!({}, ctx);
+			for (const target of [chat, pending, editor, footer]) assert.equal(target.render(180)[0], "x".repeat(180));
+		}
+	} finally {
+		if (previous === undefined) delete process.env.PI_CODING_AGENT_DIR;
+		else process.env.PI_CODING_AGENT_DIR = previous;
+		rmSync(dir, { recursive: true });
+	}
+});
+
+test("disposed assistant layers beneath another renderer do not destroy the active cache", () => {
+	dispose();
+	const prototype = AssistantMessageComponent.prototype as any;
+	const native = prototype.render;
+	try {
+		const oldDispose = installAssistantTextRendering();
+		const oldLayer = prototype.render;
+		prototype.render = function (this: any, width: number) { return oldLayer.call(this, width); };
+		dispose = installAssistantTextRendering();
+		oldDispose();
+		const component = new AssistantMessageComponent(message([text("Still cached")]) as any);
+		component.render(100);
+		const children = (component as any).contentContainer.children;
+		const view = children.find((child: any) => child[Symbol.for("pi.ccstyle.assistant-text-component")]);
+		assert(view);
+		component.render(100);
+		assert(children.includes(view));
+	} finally {
+		dispose();
+		prototype.render = native;
+	}
+});
+
+test("assistant rows are reused when the transcript and inspection alternate widths", () => {
+	const component = new AssistantMessageComponent(message([text("A long reply. ".repeat(50))]) as any);
+	component.render(100);
+	const view = (component as any).contentContainer.children.find((child: any) => child[Symbol.for("pi.ccstyle.assistant-text-component")]);
+	const narrow = view.render(100);
+	const wide = view.render(180);
+	assert.strictEqual(view.render(100), narrow);
+	assert.strictEqual(view.render(180), wide);
+	component.invalidate();
+	assert.notStrictEqual(view.render(100), narrow);
+});
+
+test("wide terminals center assistant replies in the same 100-column conversation", () => {
+	const component = new AssistantMessageComponent(message([text("Hello")]) as any);
+	assert(plain(component, 180).includes(" ".repeat(41) + "• Hello"));
+	assert(plain(component, 60).includes(" • Hello"));
+});
+
 test("assistant Markdown transformers retain the actual content width", () => {
 	const widths: number[] = [];
 	const transformer = (markdown: string, context: any) => {
@@ -166,7 +313,7 @@ test("assistant Markdown transformers retain the actual content width", () => {
 	const component = new AssistantMessageComponent(
 		message([text("SOURCE")]) as any, false, getMarkdownTheme(), "Thinking...", 1, [transformer],
 	);
-	assert(plain(component, 40).includes(" ● TRANSFORMED"));
+	assert(plain(component, 40).includes(" • TRANSFORMED"));
 	assert.equal(widths.at(-1), 37);
 });
 
@@ -190,13 +337,53 @@ test("saved ccstyle mode is followed without importing the package", async () =>
 	}
 });
 
+test("timing footer is appended once when the full TUI run settles", (t) => {
+	const handlers = new Map<string, (event: any, ctx: any) => void>();
+	const appendEntry = t.mock.fn();
+	const registerEntryRenderer = t.mock.fn();
+	assistantStyle({
+		registerToolRenderer() {},
+		registerEntryRenderer,
+		appendEntry,
+		on: (name: string, handler: any) => handlers.set(name, handler),
+	} as any);
+	let now = 0;
+	t.mock.method(performance, "now", () => now);
+	t.mock.method(Date, "now", () => new Date(2026, 0, 1, 13, 23).getTime());
+	const ctx = { mode: "tui", hasUI: true };
+	handlers.get("before_agent_start")!({}, ctx);
+	handlers.get("agent_end")?.({}, ctx);
+	now = 53_900;
+	assert.equal(appendEntry.mock.callCount(), 0);
+	handlers.get("agent_settled")!({}, ctx);
+	handlers.get("agent_settled")!({}, ctx);
+	handlers.get("before_agent_start")!({}, { mode: "rpc", hasUI: true });
+	handlers.get("agent_settled")!({}, ctx);
+	for (const seconds of [60, 992, 1013, 3661]) {
+		handlers.get("before_agent_start")!({}, ctx);
+		now += seconds * 1000;
+		handlers.get("agent_settled")!({}, ctx);
+	}
+	assert.deepEqual(appendEntry.mock.calls.map((call) => call.arguments), [
+		["assistant-style.turn-timing", "Worked for 53s · 13:23"],
+		["assistant-style.turn-timing", "Worked for 1m 0s · 13:23"],
+		["assistant-style.turn-timing", "Worked for 16m 32s · 13:23"],
+		["assistant-style.turn-timing", "Worked for 16m 53s · 13:23"],
+		["assistant-style.turn-timing", "Worked for 1h 1m 1s · 13:23"],
+	]);
+	const [type, render] = registerEntryRenderer.mock.calls[0].arguments as [string, Function];
+	assert.equal(type, "assistant-style.turn-timing");
+	const theme = new Theme({ dim: "#999999", muted: "#999999", text: "#ffffff", thinkingXhigh: "#c46686" },
+		{ selectedBg: "#264f78" }, "truecolor");
+	const component = render({ data: "Worked for 53s · 13:23" }, {}, theme);
+	assert(plain(component).includes(" Worked for 53s · 13:23"));
+	assert(component.render(60).some((line: string) => line.includes("\x1b[3m")));
+});
+
 test("factory activates only in the TUI and cleans up across repeated session starts", () => {
 	const mock = () => {
 		const handlers = new Map<string, (event: any, ctx: any) => void>();
-		assistantStyle({
-			on: (name: string, handler: any) => handlers.set(name, handler),
-			registerToolRenderer() {},
-		} as any);
+		assistantStyle({ registerToolRenderer() {}, registerEntryRenderer() {}, on: (name: string, handler: any) => handlers.set(name, handler) } as any);
 		return handlers;
 	};
 	const tui = mock();
