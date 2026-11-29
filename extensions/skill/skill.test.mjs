@@ -6,8 +6,9 @@ import { pathToFileURL } from "node:url";
 import { test } from "node:test";
 
 const install = join(homedir(), ".pi/agent/install");
-const version = readFileSync(join(install, "current-version"), "utf8").trim();
-const root = join(install, "releases", version, "node_modules/@earendil-works/pi-coding-agent/dist");
+const root = process.env.PI_DIST ?? join(install, "releases",
+	readFileSync(join(install, "current-version"), "utf8").trim(),
+	"node_modules/@earendil-works/pi-coding-agent/dist");
 const { loadExtensions } = await import(pathToFileURL(join(root, "core/extensions/loader.js")));
 
 test("Skill loads through Pi and handles catalog, deduplication, resets, errors and rendering", async () => {
@@ -25,9 +26,11 @@ test("Skill loads through Pi and handles catalog, deduplication, resets, errors 
 		const path = join(dir, "SKILL.md");
 		const source = "---\nname: demo\ndescription: Demo\n---\n\nFollow this demo.\n";
 		writeFileSync(path, source);
+		const manualPath = join(dir, "manual.md");
+		writeFileSync(manualPath, "Manual instructions.\n");
 		const skills = [
 			{ name: "demo", description: "Demo skill", filePath: path, baseDir: dir },
-			{ name: "manual", description: "Manual only", filePath: path, baseDir: dir, disableModelInvocation: true },
+			{ name: "manual", description: "Manual only", filePath: manualPath, baseDir: dir, disableModelInvocation: true },
 		];
 		const start = () => fire("before_agent_start", { systemPromptOptions: { skills, sections: {} } });
 		const call = (name, signal) => tool.execute("test", name === undefined ? {} : { name }, signal, undefined, {});
@@ -51,12 +54,42 @@ test("Skill loads through Pi and handles catalog, deduplication, resets, errors 
 			await start();
 			assert.equal((await call("demo")).details.status, "loaded");
 		}
-		for (const name of ["dem", "DEMO", "../SKILL.md", "manual"]) {
+		for (const name of ["dem", "DEMO", "../SKILL.md"]) {
 			const unknown = await call(name);
 			assert.equal(unknown.isError, true);
 			assert.equal(unknown.details.status, "unknown skill");
 		}
 		assert.match((await call("dem")).content[0].text, /Possible matches: demo/);
+		assert.equal((await call("manual")).details.status, "user request required");
+		assert.doesNotMatch((await call("manua")).content[0].text, /Possible matches: manual/);
+		const promptRun = async (text, source = "interactive", expanded = text, streamingBehavior) => {
+			await fire("input", { text, source, streamingBehavior });
+			const event = { messageType: "user", prompt: expanded, systemPromptOptions: { skills, sections: {} } };
+			await fire("before_agent_start", event);
+			return event.systemPromptOptions.sections.skills;
+		};
+		assert.doesNotMatch(await promptRun("Please use `manual`."), /<name>manual<\/name>/);
+		assert.doesNotMatch((await call()).content[0].text, /manual/);
+		const manual = await call("manual");
+		assert.equal(manual.details.status, "loaded");
+		assert.match(manual.content[0].text, /Manual instructions/);
+		await fire("agent_settled");
+		assert.equal((await call("manual")).isError, true);
+		await promptRun("Use $manual", "rpc");
+		assert.equal((await call("manual")).details.status, "already loaded");
+		for (const text of ["manual-other", "other-manual", "MANUAL", "manual_extra"]) {
+			await promptRun(text);
+			assert.equal((await call("manual")).isError, true);
+		}
+		await promptRun("Use manual", "extension");
+		assert.equal((await call("manual")).isError, true);
+		await promptRun("/template", "interactive", "Use manual");
+		assert.equal((await call("manual")).isError, true);
+		await fire("input", { text: "Use manual", source: "interactive", streamingBehavior: "followUp" });
+		assert.equal((await call("manual")).isError, true);
+		await promptRun("Use manual");
+		await fire("before_agent_start", { messageType: "custom", systemPromptOptions: { skills, sections: {} } });
+		assert.equal((await call("manual")).isError, true);
 		const theme = { fg: (_color, text) => text, bold: (text) => text };
 		assert.match(tool.renderCall({ name: "demo" }, theme).render(120).join("\n"), /Skill demo/);
 		const compact = tool.renderResult(first, { expanded: false }, theme).render(200).join("\n");

@@ -11,13 +11,27 @@ import { Type } from "typebox";
 
 export default function (pi: ExtensionAPI) {
 	let skills: Skill[] = [];
+	let pendingPrompt: string | undefined;
+	let requestedNames = new Set<string>();
 	const loaded = new Map<string, string>();
+	const clearRequest = () => { pendingPrompt = undefined; requestedNames.clear(); };
 
-	pi.on("session_start", () => { skills = []; loaded.clear(); });
+	pi.on("session_start", () => { skills = []; loaded.clear(); clearRequest(); });
 	pi.on("session_compact", () => loaded.clear());
-	pi.on("session_tree", () => loaded.clear());
+	pi.on("session_tree", () => { loaded.clear(); clearRequest(); });
+	pi.on("agent_settled", clearRequest);
+	pi.on("input", (event) => {
+		// shortcut: queued input does not start a run; support it when Pi exposes per-message input provenance.
+		if (!event.streamingBehavior) {
+			pendingPrompt = event.source === "interactive" || event.source === "rpc" ? event.text : undefined;
+		}
+	});
 	pi.on("before_agent_start", (event) => {
-		skills = (event.systemPromptOptions.skills ?? []).filter((skill) => !skill.disableModelInvocation);
+		skills = event.systemPromptOptions.skills ?? [];
+		// Match before expansion so template or skill content cannot opt in on the user's behalf.
+		requestedNames = new Set(event.messageType === "user" && event.prompt === pendingPrompt
+			? pendingPrompt?.match(/[\p{L}\p{N}_-]+/gu) ?? [] : []);
+		pendingPrompt = undefined;
 		if (pi.getActiveTools().includes("Skill")) {
 			event.systemPromptOptions.sections.skills = formatSkillsForPrompt(skills, "indirect").trim();
 		}
@@ -28,7 +42,7 @@ export default function (pi: ExtensionAPI) {
 		label: "Skill",
 		description: "Load a skill by exact catalog name and follow its instructions in the current agent. Omit name to list skills. Unchanged repeat loads are deduplicated until compaction or session/tree changes. Changed files reload automatically. Output is limited to 2000 lines or 50KB; read the source file for any remainder.",
 		promptSnippet: "Load specialized instructions by skill name, or list available skills",
-		promptGuidelines: ["Use Skill to load a matching skill by name; use read for its supporting references. Skill loads instructions, not permission to expand the task or proof of completion."],
+		promptGuidelines: ["Use Skill to load a matching skill by name; use read for its supporting references. If the user names a skill, you may call Skill with that exact name even if it isn't listed. Skill loads instructions, not permission to expand the task or proof of completion."],
 		annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
 		executionMode: "sequential",
 		parameters: Type.Object({
@@ -40,7 +54,8 @@ export default function (pi: ExtensionAPI) {
 			let path: string | undefined;
 			let isError = false;
 			let text: string;
-			const catalog = skills.map((skill) => `${skill.name}: ${skill.description}`).join("\n");
+			const discoverable = skills.filter((skill) => !skill.disableModelInvocation);
+			const catalog = discoverable.map((skill) => `${skill.name}: ${skill.description}`).join("\n");
 			if (name === undefined) {
 				text = catalog || "No model-invocable skills available.";
 			} else {
@@ -48,8 +63,12 @@ export default function (pi: ExtensionAPI) {
 				if (!skill) {
 					status = "unknown skill";
 					isError = true;
-					const matches = skills.filter((item) => item.name.includes(name) || name.includes(item.name));
-					text = `Unknown skill: ${JSON.stringify(name)}. Use an exact catalog name.\n${matches.length ? `Possible matches: ${matches.map((item) => item.name).join(", ")}` : catalog || "No skills available."}`;
+					const matches = discoverable.filter((item) => item.name.includes(name) || name.includes(item.name));
+					text = `Unknown skill: ${JSON.stringify(name)}. Use an exact skill name.\n${matches.length ? `Possible matches: ${matches.map((item) => item.name).join(", ")}` : catalog || "No skills available."}`;
+				} else if (skill.disableModelInvocation && !requestedNames.has(name)) {
+					status = "user request required";
+					isError = true;
+					text = `The user must name ${JSON.stringify(name)} in their prompt or invoke /skill:${name} directly.`;
 				} else {
 					path = skill.filePath;
 					try {
