@@ -12,7 +12,7 @@ import {
 	getMarkdownTheme,
 	initTheme,
 } from "@earendil-works/pi-coding-agent";
-import { Markdown, visibleWidth } from "@earendil-works/pi-tui";
+import { Container, Markdown, TuiAltScreen, TuiMainScreen, visibleWidth } from "@earendil-works/pi-tui";
 import assistantStyle, { centerContainer, createStyleEnabledReader, installAssistantTextRendering, installConversationLayout } from "../index.ts";
 
 const fence = "`".repeat(3);
@@ -196,6 +196,14 @@ test("conversation containers render at the same width and translate mouse coord
 	assert.deepEqual(container.render(180), ["x".repeat(180)]);
 });
 
+test("widgets that ignore their assigned width cannot overflow the column", () => {
+	const container = { render: () => ["x".repeat(120)], handleMouse() {} };
+	const dispose = centerContainer(container, () => true);
+	try {
+		assert.equal(stripVTControlCharacters(container.render(180)[0]), " ".repeat(40) + "x".repeat(100) + " ".repeat(40));
+	} finally { dispose(); }
+});
+
 test("highlighted rows reset the background before explicitly painting the right margin", () => {
 	const highlight = "\x1b[48;2;57;59;55m";
 	const container = { render: (width: number) => [highlight + "x".repeat(width)], handleMouse() {} };
@@ -216,12 +224,16 @@ test("mouse inspection uses the same width as transcript rendering and keeps too
 	const tool = new Tool();
 	const container = (children: any[] = []) => ({ children, render(width: number) { return this.children.flatMap(child => child.render(width)); }, handleMouse() {} });
 	const chat = container([tool]);
-	const tui = { children: [container([container(), container(), chat]), container(), container(), container(), container(), container(), container()] };
+	const editorChild = new Tool();
+	const editor = container([editorChild]);
+	const tui = { children: [container([container(), container(), chat]), container(), container(), container(), editor, container(), container()] };
 	const dispose = installConversationLayout(tui, () => enabled);
 	try {
 		assert.deepEqual(chat.render(202), [" ".repeat(51) + "100\x1b[0m" + " ".repeat(51)]);
 		assert.deepEqual(tool.render(202), ["100"]);
 		assert.deepEqual(tool.childAtRow(2, 202), [2, 100]);
+		editor.render(202);
+		assert.deepEqual(editorChild.render(202), ["100"]);
 		const next = new Tool();
 		chat.children.push(next);
 		chat.render(202);
@@ -241,7 +253,9 @@ test("session start discovers an already-mounted UI and reload restores the colu
 	const pending = container();
 	const editor = container([Object.create(CustomEditor.prototype)]);
 	const footer = container();
-	const tui = { children: [container([container(), container(), chat]), pending, container(), container(), editor, container(), footer] };
+	const header = container(), resources = container(), status = container(), above = container(), below = container();
+	const targets = [header, resources, chat, pending, status, above, editor, below, footer];
+	const tui = { children: [container([header, resources, chat]), pending, status, above, editor, below, footer] };
 	const ctx = { mode: "tui", hasUI: true, ui: { setWidget(_key: string, factory?: Function) { factory?.(tui); } } };
 	const previous = process.env.PI_CODING_AGENT_DIR;
 	const dir = mkdtempSync(join(tmpdir(), "assistant-style-layout-"));
@@ -251,15 +265,79 @@ test("session start discovers an already-mounted UI and reload restores the colu
 			const handlers = new Map<string, Function>();
 			assistantStyle({ registerToolRenderer() {}, registerEntryRenderer() {}, on: (name: string, handler: Function) => handlers.set(name, handler) } as any);
 			handlers.get("session_start")!({}, ctx);
-			for (const target of [chat, pending, editor, footer]) assert.equal(target.render(180)[0], " ".repeat(40) + "x".repeat(100) + "\x1b[0m" + " ".repeat(40));
+			for (const target of targets) {
+				assert.equal(target.render(180)[0], " ".repeat(40) + "x".repeat(100) + "\x1b[0m" + " ".repeat(40));
+				assert.equal(target.render(80)[0], "x".repeat(80));
+			}
+			editor.children = [container()]; // A dialog temporarily replaces the editor.
+			assert.equal(editor.render(180)[0], " ".repeat(40) + "x".repeat(100) + "\x1b[0m" + " ".repeat(40));
 			handlers.get("session_shutdown")!({}, ctx);
-			for (const target of [chat, pending, editor, footer]) assert.equal(target.render(180)[0], "x".repeat(180));
+			for (const target of targets) assert.equal(target.render(180)[0], "x".repeat(180));
 		}
 	} finally {
 		if (previous === undefined) delete process.env.PI_CODING_AGENT_DIR;
 		else process.env.PI_CODING_AGENT_DIR = previous;
 		rmSync(dir, { recursive: true });
 	}
+});
+
+test("overlays stay inside the conversation bounds in both renderers", () => {
+	for (const Renderer of [TuiMainScreen, TuiAltScreen]) {
+		const tui = new Renderer({} as any) as any;
+		const doc = new Container();
+		for (let i = 0; i < 3; i++) doc.addChild(new Container());
+		tui.addChild(doc);
+		for (let i = 0; i < 6; i++) tui.addChild(new Container());
+		let enabled = true;
+		const resolve = tui.resolveOverlayLayout;
+		const dispose = installConversationLayout(tui, () => enabled);
+		try {
+			for (const options of [{ width: "100%" }, { width: 120, minWidth: 150 }, { width: 30, anchor: "top-right" }, { width: 30, col: 0 }]) {
+				const native = resolve.call(tui, options, 5, 100, 40);
+				const layout = tui.resolveOverlayLayout(options, 5, 181, 40);
+				assert.deepEqual(layout, { ...native, col: native.col + 40 });
+				assert.deepEqual(tui.resolveOverlayLayout(options, 5, 80, 40), resolve.call(tui, options, 5, 80, 40));
+			}
+			const extreme = tui.resolveOverlayLayout({ width: 20, margin: { left: 110 } }, 5, 180, 40);
+			assert(extreme.col >= 40 && extreme.col + extreme.width <= 140);
+			enabled = false;
+			assert.deepEqual(tui.resolveOverlayLayout({ width: "100%" }, 5, 180, 40), resolve.call(tui, { width: "100%" }, 5, 180, 40));
+		} finally { dispose(); }
+		assert.equal(tui.resolveOverlayLayout, resolve);
+	}
+});
+
+test("overlay layout follows Pi's stable TUI reference when switching renderers", () => {
+	let current: any = new TuiMainScreen({} as any);
+	const doc = new Container();
+	for (let i = 0; i < 3; i++) doc.addChild(new Container());
+	current.addChild(doc);
+	for (let i = 0; i < 6; i++) current.addChild(new Container());
+	const ref = { get children() { return current.children; }, valueOf: () => current };
+	const dispose = installConversationLayout(ref, () => true);
+	try {
+		const next: any = new TuiAltScreen({ columns: 180 } as any);
+		assert.equal(next.resolveOverlayLayout({ width: "100%" }, 5, 180, 40).width, 180);
+		current = next;
+		assert.equal(current.resolveOverlayLayout({ width: "100%" }, 5, 180, 40).width, 100);
+		// Pi remounts the same inline containers on a renderer change.
+		const nativeSticky = next.compositeScrollToEndIndicator;
+		next.handleViewportInput = (data: string) => data;
+		next.currentLayout = { root: { children: [{}, { clip: { y: 20, height: 10 } }] } };
+		doc.children[0].render(180);
+		assert.notEqual(next.compositeScrollToEndIndicator, nativeSticky);
+		next.flashes = { render: () => ["Copied!"] };
+		const flash = stripVTControlCharacters(next.compositeFlashes([" ".repeat(180)], 180, 1)[0]);
+		assert.equal(flash.indexOf("Copied!"), 133);
+		const outside = "\x1b[<0;1;21M", inside = "\x1b[<0;41;21M", wheel = "\x1b[<64;1;21M";
+		assert.deepEqual(next.handleViewportInput(outside), { consume: true });
+		next.hasOverlay = () => true;
+		assert.deepEqual(next.handleViewportInput(outside), { consume: true });
+		assert.equal(next.handleViewportInput(inside), inside);
+		assert.equal(next.handleViewportInput(wheel), wheel);
+		assert.equal(next.handleViewportInput("\x1b[<0;1;1M"), "\x1b[<0;1;1M");
+	} finally { dispose(); }
+	assert.equal(current.resolveOverlayLayout({ width: "100%" }, 5, 180, 40).width, 180);
 });
 
 test("disposed assistant layers beneath another renderer do not destroy the active cache", () => {

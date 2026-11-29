@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { stripVTControlCharacters } from "node:util";
-import { AssistantMessageComponent, CustomEditor, UserMessageComponent, getAgentDir, type ExtensionAPI, type Theme } from "@earendil-works/pi-coding-agent";
+import { AssistantMessageComponent, UserMessageComponent, getAgentDir, type ExtensionAPI, type Theme } from "@earendil-works/pi-coding-agent";
 import { Markdown, Text, compositeTuiLine, sliceByColumn, truncateToWidth, visibleWidth, type Component } from "@earendil-works/pi-tui";
 
 const ASSISTANT_TEXT_COMPONENT = Symbol.for("pi.ccstyle.assistant-text-component");
@@ -36,7 +36,8 @@ export function centerContainer(container: any, enabled: () => boolean): () => v
 			if (line.includes("\x1b_G") || line.includes("\x1b]1337;File=")) return line;
 			// Pi strips prompt zone markers only at the start of a row.
 			const zone = line.match(/^(?:\x1b\]133;[ABC](?:\x07|\x1b\\))+/)?.[0] ?? "";
-			return zone + inset + line.slice(zone.length) + right;
+			const body = line.slice(zone.length);
+			return zone + inset + (visibleWidth(body) > column ? truncateToWidth(body, column, "") : body) + right;
 		});
 		cached = { width, source, lines };
 		return lines;
@@ -166,27 +167,119 @@ export function installStickyHeaderLayout(tui: any, enabled: () => boolean): () 
 	};
 }
 
+// Fullscreen flashes use physical screen coordinates rather than the overlay resolver.
+function installFlashLayout(view: any, enabled: () => boolean): () => void {
+	const original = view.compositeFlashes;
+	if (typeof original !== "function") return () => {};
+	const descriptor = Object.getOwnPropertyDescriptor(view, "compositeFlashes");
+	const installed = function (this: any, screen: string[], width: number, height: number) {
+		if (!enabled() || width <= 100) return original.call(this, screen, width, height);
+		const column = conversationWidth(width);
+		const right = Math.floor((width - column) / 2) + column;
+		const lines = this.flashes.render(column).slice(-height);
+		if (!lines.length) return screen;
+		const result = [...screen];
+		while (result.length < height) result.push("");
+		for (const [row, line] of lines.entries()) {
+			const text = truncateToWidth(line, column, "");
+			const size = visibleWidth(text);
+			if (size) result[row] = compositeTuiLine(result[row] ?? "", text, right - size, size, width);
+		}
+		return result;
+	};
+	view.compositeFlashes = installed;
+	return () => {
+		if (view.compositeFlashes !== installed) return;
+		if (descriptor) Object.defineProperty(view, "compositeFlashes", descriptor);
+		else delete view.compositeFlashes;
+	};
+}
+
+// pi-cc intercepts dock presses before Pi dispatches them to centered containers.
+function guardDockMargin(view: any, enabled: () => boolean) {
+	let installed: any;
+	let active = true;
+	let descriptor: PropertyDescriptor | undefined;
+	const sync = () => {
+		if (!active || typeof view.handleViewportInput !== "function" || view.handleViewportInput === installed) return;
+		const next = view.handleViewportInput;
+		descriptor = Object.getOwnPropertyDescriptor(view, "handleViewportInput");
+		installed = function (this: any, data: string) {
+			const press = /^\x1b\[<(0|4|8|12|16|20|24|28);(\d+);(\d+)M$/.exec(data);
+			const width = this.terminal?.columns ?? 0;
+			const dock = this.currentLayout?.root?.children?.[1]?.clip;
+			if (active && press && enabled() && width > 100 && dock) {
+				const x = Number(press[2]) - 1, y = Number(press[3]) - 1;
+				const left = Math.floor((width - 100) / 2);
+				if (y >= dock.y && y < dock.y + dock.height && (x < left || x >= left + 100)) return { consume: true };
+			}
+			return next.call(this, data);
+		};
+		view.handleViewportInput = installed;
+	};
+	const dispose = () => {
+		active = false;
+		if (!installed || view.handleViewportInput !== installed) return;
+		if (descriptor) Object.defineProperty(view, "handleViewportInput", descriptor);
+		else delete view.handleViewportInput;
+	};
+	return { sync, dispose };
+}
+
+// Pi computes overlay rendering and hitboxes from the same layout resolver.
+function installOverlayLayout(tui: any, enabled: () => boolean): () => void {
+	const view = tui.valueOf?.() ?? tui;
+	let owner = view;
+	while (owner && !Object.hasOwn(owner, "resolveOverlayLayout")) owner = Object.getPrototypeOf(owner);
+	const original = owner?.resolveOverlayLayout;
+	if (typeof original !== "function") return () => {};
+	// Both renderers share this method, while Pi's stable TUI reference follows mode changes.
+	let active = true;
+	const installed = function (this: any, options: any, height: number, width: number, termHeight: number) {
+		if (!active || !enabled() || width <= 100 || this !== (tui.valueOf?.() ?? tui)) return original.call(this, options, height, width, termHeight);
+		const column = conversationWidth(width);
+		const layout = original.call(this, options, height, column, termHeight);
+		return { ...layout, col: Math.max(0, Math.min(column - layout.width, layout.col)) + Math.floor((width - column) / 2) };
+	};
+	owner.resolveOverlayLayout = installed;
+	return () => {
+		active = false;
+		if (owner.resolveOverlayLayout === installed) owner.resolveOverlayLayout = original;
+	};
+}
+
 // Pi 1.7 mounts the document, pending messages, status, upper widgets, editor,
 // lower widgets and footer in this order in both terminal renderers.
 export function installConversationLayout(tui: any, enabled: () => boolean): () => void {
-	const [document, pending, , , editor, , footer] = tui.children ?? [];
-	const chat = document?.children?.length === 3 ? document.children[2] : undefined;
-	if (![chat, pending, editor, footer].every(container => typeof container?.render === "function" && typeof container?.handleMouse === "function")) {
+	const [document, ...inline] = tui.children ?? [];
+	const [header, resources, chat] = document?.children ?? [];
+	const containers = [header, resources, chat, ...inline];
+	if (inline.length !== 6 || document?.children?.length !== 3 || !containers.every(container => typeof container?.render === "function" && typeof container?.handleMouse === "function")) {
 		return () => {};
 	}
-	const disposeChildren = constrainTranscriptChildren(chat, enabled);
-	const disposeChat = centerContainer(chat, enabled);
-	const disposePending = centerContainer(pending, enabled);
-	const disposeEditor = centerContainer(editor, () => enabled() && editor.children.some((child: any) => child instanceof CustomEditor));
-	const disposeFooter = centerContainer(footer, enabled);
-	const disposeSticky = installStickyHeaderLayout(tui, enabled);
+	let view = tui.valueOf?.() ?? tui;
+	const installDecorations = (renderer: any) => {
+		const disposeSticky = installStickyHeaderLayout(renderer, enabled);
+		const disposeFlash = installFlashLayout(renderer, enabled);
+		return () => { disposeFlash(); disposeSticky(); };
+	};
+	let disposeDecorations = installDecorations(view);
+	let dockGuard = guardDockMargin(view, enabled);
+	const enabledForRender = () => {
+		const current = tui.valueOf?.() ?? tui;
+		if (current !== view) {
+			disposeDecorations();
+			dockGuard.dispose();
+			view = current;
+			disposeDecorations = installDecorations(view);
+			dockGuard = guardDockMargin(view, enabled);
+		}
+		dockGuard.sync();
+		return enabled();
+	};
+	const disposers = [...containers.map(container => constrainTranscriptChildren(container, enabled)), ...containers.map(container => centerContainer(container, enabledForRender)), () => { dockGuard.dispose(); disposeDecorations(); }, installOverlayLayout(tui, enabled)];
 	return () => {
-		disposeSticky();
-		disposeFooter();
-		disposeEditor();
-		disposePending();
-		disposeChat();
-		disposeChildren();
+		for (const dispose of disposers.reverse()) dispose();
 	};
 }
 
