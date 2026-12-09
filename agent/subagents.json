@@ -1,0 +1,8 @@
+{
+  "fallbackSubagent": "general",
+  "showCost": true,
+  "showModel": true,
+  "disableDefaultAgents": true,
+  "scopeModels": true,
+  "viewerMarkdown": "assistant"
+}

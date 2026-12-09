@@ -10,7 +10,6 @@ REPO = Path(__file__).resolve().parents[1]
 MAPPINGS = (
     ("agent", ".pi/agent"),
     ("extensions", ".pi/agent/extensions"),
-    ("agents", ".pi/agent/agents"),
     ("pi-agents", ".pi/agents"),
     ("home", "."),
     ("settings.json", ".pi/settings.json"),

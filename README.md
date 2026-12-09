@@ -25,9 +25,9 @@ If enabling Shortcut or TeamBrain with token authentication, set `SHORTCUT_TOKEN
 
 | Repo path | Destination |
 | --- | --- |
-| `agent/` | `~/.pi/agent/` — settings, keybindings, model overrides, sanitized MCP config, extension preferences, rules, themes, prompts and implementation playbook |
+| `agent/` | `~/.pi/agent/` — settings, keybindings, model overrides, sanitized MCP config, extension and subagent preferences, rules, themes, prompts, presets and implementation playbook |
 | `extensions/` | `~/.pi/agent/extensions/` — portable custom extensions, including session-diff, assistant-style, Skill tool, preset and herdr-chat-lock |
-| `agents/` | `~/.pi/agent/agents/` — six current subagent definitions |
+| `agent/agents/` | `~/.pi/agent/agents/` — six current subagent definitions |
 | `pi-agents/` | `~/.pi/agents/` — additional legacy agent definitions, kept in their original scope |
 | `home/AGENTS.md` | `~/AGENTS.md` — active home-level instructions, not a new global `~/.pi/agent/AGENTS.md` |
 | `settings.json` | `~/.pi/settings.json` — additional UI settings |
