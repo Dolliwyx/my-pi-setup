@@ -1,3 +1,8 @@
 {
-  "codexFastMode": false
+  "codexFastMode": false,
+  "statuslineDisplay": {
+    "template": "{windows}",
+    "window": "{value} remaining ({window})",
+    "countdown": "{value} remaining · resets in {reset}"
+  }
 }

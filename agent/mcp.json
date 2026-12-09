@@ -2,6 +2,7 @@
   "mcpServers": {
     "shortcut": {
       "url": "https://mcp.shortcut.com/mcp",
+      "enabled": false,
       "headers": {
         "Authorization": "Bearer ${SHORTCUT_TOKEN}"
       }
@@ -20,6 +21,7 @@
     },
     "TeamBrain": {
       "url": "https://api.team-brain.com/mcp",
+      "enabled": false,
       "headers": {
         "Authorization": "Bearer ${TEAM_BRAIN_TOKEN}"
       }
@@ -32,11 +34,15 @@
         "--browser",
         "chromium"
       ],
-      "description": "Browser automation and DOM inspection with Playwright"
+      "description": "Browser automation and DOM inspection with Playwright",
+      "enabled": false
     },
     "context7": {
       "url": "https://mcp.context7.com/mcp",
       "description": "Up-to-date library documentation and code examples"
+    },
+    "executor": {
+      "url": "https://mcp.executor.sh/mcp"
     }
   }
 }

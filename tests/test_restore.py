@@ -66,6 +66,12 @@ class RestoreTests(unittest.TestCase):
             agent = home / ".pi/agent"
             self.assertFalse((home / ".agents").exists())
             self.assertFalse((agent / "skills").exists())
+            self.assertFalse((agent / "subagent-manager").exists())
+            self.assertEqual(
+                sorted(p.stem for p in (agent / "agents").glob("*.md")),
+                ["advisor", "explorer", "general", "researcher", "verifier", "worker"],
+            )
+            self.assertTrue((agent / "themes/claude-code.json").is_file())
             self.assertFalse((agent / "extensions/finish-sound.ts").exists())
             self.assertFalse((agent / "extensions/herdr-agent-state.ts").exists())
             self.assertEqual(list((agent / "extensions").glob("orca-*")), [])

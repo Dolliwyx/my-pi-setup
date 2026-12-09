@@ -4,10 +4,10 @@ Portable snapshot of my machine's [Pi coding agent](https://pi.dev) configuratio
 
 ## Restore on another machine
 
-Requires Python 3.10+, Git, Node.js 22.19+ and **Pi 1.4.0** (recorded in `snapshot.json`). On a POSIX system, install that Pi version with:
+Requires Python 3.10+, Git, Node.js 22.19+ and **Pi 1.8.0** (recorded in `snapshot.json`). On a POSIX system, install that Pi version with:
 
 ```sh
-npm install -g --ignore-scripts @earendil-works/pi-coding-agent@1.4.0
+npm install -g --ignore-scripts @earendil-works/pi-coding-agent@1.8.0
 git clone git@github.com:dolliwyx/my-pi-setup.git
 cd my-pi-setup
 python3 scripts/restore.py          # preview only
@@ -17,17 +17,17 @@ pi update --extensions             # install the pinned package declarations
 
 Close existing Pi sessions before applying. Changed destination files are backed up to a private temporary directory printed by the script; move that backup somewhere persistent if needed. The restore overwrites snapshot-owned files but never deletes unrelated files or copies credentials. **An existing machine's extra extensions, skills, agents, or instructions can still affect behavior**; review them or use a fresh profile for parity. The script refuses destination paths with symlinked parent directories. WSL/Linux is the reference environment.
 
-Set `SHORTCUT_TOKEN` and `TEAM_BRAIN_TOKEN` in the shell environment using your secret manager. They contain the raw tokens, without `Bearer `. Pi expands their references in `mcp.json`. Do not put their values in this repo.
+Start Pi and use `/login` for the model provider. Shortcut, TeamBrain, Playwright and the three Notion MCP entries are disabled, as on the source machine. Context7 and Executor are configured. Use `/mcp` to inspect connection status and authenticate if needed.
 
-Then start Pi and use `/login` for the model provider. The three Notion MCP entries retain the machine's enabled/disabled settings; when enabling them, sign in to each account separately with `/mcp login notion-smd`, `/mcp login notion-dolliwyx`, or `/mcp login notion-patch`. Use `/mcp` to inspect connection status.
+If enabling Shortcut or TeamBrain with token authentication, set `SHORTCUT_TOKEN` and `TEAM_BRAIN_TOKEN` in the shell environment using your secret manager. They contain the raw tokens, without `Bearer `. Pi expands their references in `mcp.json`. Do not put their values in this repo. When enabling Notion entries, sign in to each account separately with `/mcp login notion-smd`, `/mcp login notion-dolliwyx`, or `/mcp login notion-patch`.
 
 ### What is restored
 
 | Repo path | Destination |
 | --- | --- |
-| `agent/` | `~/.pi/agent/` — settings, keybindings, model overrides, sanitized MCP config, extension preferences, rules, and subagent-manager definitions |
-| `extensions/` | `~/.pi/agent/extensions/` — the machine's custom extensions, including session-diff |
-| `agents/` | `~/.pi/agent/agents/` — current legacy agent definitions |
+| `agent/` | `~/.pi/agent/` — settings, keybindings, model overrides, sanitized MCP config, extension preferences, rules, themes, prompts and implementation playbook |
+| `extensions/` | `~/.pi/agent/extensions/` — portable custom extensions, including session-diff |
+| `agents/` | `~/.pi/agent/agents/` — six current subagent definitions |
 | `pi-agents/` | `~/.pi/agents/` — additional legacy agent definitions, kept in their original scope |
 | `home/AGENTS.md` | `~/AGENTS.md` — active home-level instructions, not a new global `~/.pi/agent/AGENTS.md` |
 | `settings.json` | `~/.pi/settings.json` — additional UI settings |
@@ -37,16 +37,15 @@ Shared and local skills (including `~/.agents/skills/`, `~/.pi/skills/` and `~/.
 ### Machine-specific integrations
 
 - Playwright MCP no longer embeds this machine's Chromium executable path. Install its matching browser on the destination with `npx -y --package=@playwright/mcp@0.0.83 playwright install chromium`. Browser system libraries may also be required.
-- Herdr itself is external to this snapshot. Its installer owns `herdr-agent-state.ts`; regenerate it through Herdr rather than copying the generated integration file.
+- Herdr itself is external to this snapshot. Regenerate its installer-owned `herdr-agent-state.ts` separately.
+- `finish-sound.ts` and `orca-*` extensions are excluded by choice. Restore does not remove existing copies from a destination machine.
 - Provider/model availability depends on the destination account. The preserved legacy `pi-agents/Explore.md` uses a model outside the main configured model cycle, as on the source machine.
 
-Auth files, MCP OAuth tokens, device IDs, trust decisions, sessions, caches, usage history, and package installation directories are intentionally excluded. The `pi-usage.json` included here is a preference file (`codexFastMode`), not usage history.
+Auth files, MCP OAuth tokens, device IDs, trust decisions, sessions, caches, usage history, and package installation directories are intentionally excluded. The `pi-usage.json` included here is a preference file (fast mode and status line formatting), not usage history.
 
 ## Refreshing the snapshot
 
-Review machine changes before copying them into the matching paths above. Remove `deviceId` from settings, pin package versions to the installed versions, replace MCP secrets with environment references, and remove machine-local browser paths. Keep shared/local skills and explicit shared skill paths out of the snapshot.
-
-The outdated partial sync helper has been removed; refresh this snapshot by reviewing and copying the approved configuration files.
+Review machine changes before copying them into the matching paths above. Update the Pi version in `snapshot.json`, remove `deviceId` from settings, pin package versions to the installed versions, replace MCP secrets with environment references, and remove machine-local browser paths. Keep shared/local skills, explicit shared skill paths, and the excluded extensions out of the snapshot. The outdated partial sync helper has been removed; refresh this snapshot by reviewing and copying the approved configuration files.
 
 Before committing, inspect the complete diff for credentials and machine state. Never copy all of `~/.pi/agent` wholesale.
 
@@ -54,8 +53,8 @@ Before committing, inspect the complete diff for credentials and machine state. 
 
 ```sh
 python3 -B -m unittest discover -s tests -v
-PI_TEST_PACKAGE=/path/to/node_modules/@earendil-works/pi-coding-agent \
-  node --test extensions/session-diff/*.test.mjs
+export PI_TEST_PACKAGE=/path/to/node_modules/@earendil-works/pi-coding-agent
+node --test extensions/session-diff/*.test.mjs
 ```
 
 The restore tests use temporary homes, check preview/idempotency/backups, retain existing credentials and skills, verify excluded files are absent on a fresh restore, and reject symlinked destination parents. See [session-diff](extensions/session-diff/README.md) for that extension's scope and controls.

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/zigai/pi-tweaks/master/packages/pi-mention-skill/config.schema.json",
+  "$id": "https://raw.githubusercontent.com/zigai/pi-tweaks/master/extensions/pi-mention-skill/config.schema.json",
   "title": "Pi Mention Skill settings",
   "description": "Settings for skill mentions and slash-skill visibility.",
   "type": "object",

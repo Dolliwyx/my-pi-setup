@@ -1,39 +1,45 @@
 {
-  "lastChangelogVersion": "1.4.0",
+  "lastChangelogVersion": "1.8.0",
   "enableInstallTelemetry": false,
   "packages": [
-    "npm:@juicesharp/rpiv-ask-user-question@2.14.0",
-    "npm:@juicesharp/rpiv-btw@2.14.0",
-    "npm:pi-web-access@0.44.0",
-    "npm:@plannotator/pi-extension@0.28.29",
+    "npm:@juicesharp/rpiv-ask-user-question@2.16.0",
+    "npm:pi-web-access@0.48.0",
+    "npm:@plannotator/pi-extension@0.29.17",
     "npm:@ff-labs/pi-fff@0.11.0",
     "npm:@tintinweb/pi-tasks@0.9.1",
-    "npm:cc-safety-net@2.6.18",
+    "npm:cc-safety-net@2.9.1",
     "npm:@ogulcancelik/pi-herdr@0.4.1",
-    "git:github.com/DietrichGebert/ponytail@09c434ab73ca43761c5d8b0c5d341926c2fba710",
-    "npm:pi-cc-extensions@1.0.10",
-    "npm:@narumitw/pi-usage@0.68.0",
-    "npm:pi-subagent-manager@1.1.0"
+    "git:github.com/DietrichGebert/ponytail@ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10",
+    "npm:@narumitw/pi-usage@0.70.5",
+    "npm:@tintinweb/pi-subagents@0.26.3",
+    "npm:pi-cc-extensions@1.0.24",
+    "npm:@pi-archimedes/session-name@2.16.0",
+    "npm:pi-btw@0.8.1"
   ],
+  "archimedes": {
+    "sessionName": {
+      "model": "openai-codex/gpt-6-luna"
+    }
+  },
   "defaultProvider": "openai-codex",
-  "defaultModel": "gpt-6.1-sol",
+  "defaultModel": "gpt-6.2-sol",
   "defaultThinkingLevel": "medium",
-  "hideThinkingBlock": false,
+  "hideThinkingBlock": true,
   "quietStartup": true,
   "enabledModels": [
-    "openai-codex/gpt-6-astra",
-    "openai-codex/gpt-6.1-sol",
-    "openai-codex/gpt-6-luna"
+    "openai-codex/gpt-6-luna",
+    "openai-codex/gpt-6.1-terra",
+    "openai-codex/gpt-6.2-sol",
+    "openai-codex/gpt-6.2-astra"
   ],
   "editorPaddingX": 2,
   "collapseChangelog": false,
   "treeFilterMode": "user-only",
-  "theme": "cc-dark",
+  "theme": "claude-code",
   "extensions": [
     "-extensions/minimal-tool-calls.ts",
     "-extensions/clean-codeblocks.ts",
     "-extensions/prompt-timer.ts",
-    "-extensions/finish-sound.ts",
     "-extensions/codex-quota.ts",
     "-extensions/moonshot-balance.ts",
     "-extensions/notify-done.ts"
@@ -46,7 +52,6 @@
     "showTerminalProgress": true
   },
   "steeringMode": "one-at-a-time",
-  "showCacheMissNotices": true,
   "subagents": {
     "disableBuiltins": true
   },
@@ -60,7 +65,24 @@
   },
   "tuiMode": "fullscreen",
   "fullscreenExitOutput": "resume-hint",
-  "enableSkillCommands": true,
+  "enableSkillCommands": false,
   "cacheWarming": "streaming",
-  "defaultProjectTrust": "ask"
+  "defaultProjectTrust": "ask",
+  "extensionChangelogVersions": {
+    "{\"source\":\"npm:pi-web-access\",\"scope\":\"user\"}": "0.48.0",
+    "{\"source\":\"npm:@tintinweb/pi-tasks\",\"scope\":\"user\"}": "0.9.1",
+    "{\"source\":\"npm:@narumitw/pi-usage\",\"scope\":\"user\"}": "0.70.5",
+    "{\"source\":\"npm:@tintinweb/pi-subagents\",\"scope\":\"user\"}": "0.26.3",
+    "{\"source\":\"npm:pi-cc-extensions\",\"scope\":\"user\"}": "1.0.24",
+    "{\"source\":\"npm:pi-web-access@0.48.0\",\"scope\":\"user\"}": "0.48.0",
+    "{\"source\":\"npm:@tintinweb/pi-tasks@0.9.1\",\"scope\":\"user\"}": "0.9.1",
+    "{\"source\":\"npm:@narumitw/pi-usage@0.70.5\",\"scope\":\"user\"}": "0.70.5",
+    "{\"source\":\"npm:@tintinweb/pi-subagents@0.26.3\",\"scope\":\"user\"}": "0.26.3",
+    "{\"source\":\"npm:pi-cc-extensions@1.0.24\",\"scope\":\"user\"}": "1.0.24"
+  },
+  "followUpMode": "one-at-a-time",
+  "transport": "auto",
+  "markdown": {
+    "mermaid": "streaming"
+  }
 }

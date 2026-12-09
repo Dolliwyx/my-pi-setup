@@ -10,5 +10,6 @@
   "userMessageStyle": "highlight",
   "userMessageBorder": true,
   "codeBlockBorder": false,
-  "extraToolOutputExpanded": false
+  "extraToolOutputExpanded": false,
+  "bashIntent": "model"
 }
