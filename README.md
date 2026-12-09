@@ -26,7 +26,7 @@ If enabling Shortcut or TeamBrain with token authentication, set `SHORTCUT_TOKEN
 | Repo path | Destination |
 | --- | --- |
 | `agent/` | `~/.pi/agent/` — settings, keybindings, model overrides, sanitized MCP config, extension preferences, rules, themes, prompts and implementation playbook |
-| `extensions/` | `~/.pi/agent/extensions/` — portable custom extensions, including session-diff |
+| `extensions/` | `~/.pi/agent/extensions/` — portable custom extensions, including session-diff, assistant-style, Skill tool, preset and herdr-chat-lock |
 | `agents/` | `~/.pi/agent/agents/` — six current subagent definitions |
 | `pi-agents/` | `~/.pi/agents/` — additional legacy agent definitions, kept in their original scope |
 | `home/AGENTS.md` | `~/AGENTS.md` — active home-level instructions, not a new global `~/.pi/agent/AGENTS.md` |
@@ -37,7 +37,7 @@ Shared and local skills (including `~/.agents/skills/`, `~/.pi/skills/` and `~/.
 ### Machine-specific integrations
 
 - Playwright MCP no longer embeds this machine's Chromium executable path. Install its matching browser on the destination with `npx -y --package=@playwright/mcp@0.0.83 playwright install chromium`. Browser system libraries may also be required.
-- Herdr itself is external to this snapshot. Regenerate its installer-owned `herdr-agent-state.ts` separately.
+- Herdr itself is external to this snapshot. Regenerate its installer-owned `herdr-agent-state.ts` separately. The included `herdr-chat-lock.ts` integration requires Herdr Chat in sessions that use it.
 - `finish-sound.ts` and `orca-*` extensions are excluded by choice. Restore does not remove existing copies from a destination machine.
 - Provider/model availability depends on the destination account. The preserved legacy `pi-agents/Explore.md` uses a model outside the main configured model cycle, as on the source machine.
 
@@ -55,6 +55,8 @@ Before committing, inspect the complete diff for credentials and machine state. 
 python3 -B -m unittest discover -s tests -v
 export PI_TEST_PACKAGE=/path/to/node_modules/@earendil-works/pi-coding-agent
 node --test extensions/session-diff/*.test.mjs
+node extensions/assistant-style/tests/run.mjs
+PI_DIST="$PI_TEST_PACKAGE/dist" node --test extensions/skill/skill.test.mjs
 ```
 
 The restore tests use temporary homes, check preview/idempotency/backups, retain existing credentials and skills, verify excluded files are absent on a fresh restore, and reject symlinked destination parents. See [session-diff](extensions/session-diff/README.md) for that extension's scope and controls.

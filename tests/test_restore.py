@@ -72,6 +72,8 @@ class RestoreTests(unittest.TestCase):
                 ["advisor", "explorer", "general", "researcher", "verifier", "worker"],
             )
             self.assertTrue((agent / "themes/claude-code.json").is_file())
+            self.assertTrue((agent / "extensions/assistant-style/index.ts").is_file())
+            self.assertTrue((agent / "extensions/skill/index.ts").is_file())
             self.assertFalse((agent / "extensions/finish-sound.ts").exists())
             self.assertFalse((agent / "extensions/herdr-agent-state.ts").exists())
             self.assertEqual(list((agent / "extensions").glob("orca-*")), [])
