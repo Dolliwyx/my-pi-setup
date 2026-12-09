@@ -3,6 +3,7 @@
 
 # Pi credentials and machine-generated state
 agent/auth.json
+agent/mcp-auth.json
 agent/trust.json
 agent/mcp-oauth/
 agent/mcp-cache.json
@@ -10,13 +11,25 @@ agent/mcp-onboarding.json
 agent/models-store.json
 agent/run-history.jsonl
 agent/sessions/
+agent/session-archive/
+agent/backups/
+agent/cache/
+agent/web-search-cache/
+agent/state/
 agent/missions/
 agent/fff/
 agent/git/
 agent/npm/
+# Skills and machine-specific extensions excluded from the snapshot
+/skills/
+/.pi/skills/
 agent/skills/
 agent/extensions/herdr-agent-state.ts
+agent/extensions/finish-sound.ts
+agent/extensions/orca-*
 extensions/herdr-agent-state.ts
+extensions/finish-sound.ts
+extensions/orca-*
 
 # Python check artifacts
 __pycache__/

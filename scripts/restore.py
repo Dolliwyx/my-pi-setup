@@ -2,8 +2,6 @@
 """Preview a Pi restore; --apply copies files with backups. No network calls."""
 
 import argparse
-import json
-import os
 from pathlib import Path
 import shutil
 import tempfile
@@ -14,7 +12,6 @@ MAPPINGS = (
     ("extensions", ".pi/agent/extensions"),
     ("agents", ".pi/agent/agents"),
     ("pi-agents", ".pi/agents"),
-    ("skills", ".agents/skills"),
     ("home", "."),
     ("settings.json", ".pi/settings.json"),
 )
@@ -34,18 +31,10 @@ def restore(home, apply=False):
             relative = file.relative_to(source) if source.is_dir() else Path()
             destination = home / target_name / relative
             if destination.is_symlink() or not destination.is_file() or destination.read_bytes() != file.read_bytes():
-                changes.append((file, destination, None))
-
-    for name in json.loads((REPO / "snapshot.json").read_text())["skillLinks"]:
-        if Path(name).name != name or name in (".", ".."):
-            raise ValueError("Invalid skill link name")
-        destination = home / ".pi/agent/skills" / name
-        target = f"../../../.agents/skills/{name}"
-        if not destination.is_symlink() or os.readlink(destination) != target:
-            changes.append((None, destination, target))
+                changes.append((file, destination))
 
     # Preflight every path before modifying anything; never write through symlinks.
-    for _, destination, _ in changes:
+    for _, destination in changes:
         for parent in destination.parents:
             if parent == home:
                 break
@@ -55,7 +44,7 @@ def restore(home, apply=False):
             raise ValueError(f"Destination is a directory: {destination}")
 
     backup = None
-    for source, destination, link in changes:
+    for source, destination in changes:
         relative = destination.relative_to(home)
         print(f"{'RESTORE' if apply else 'WOULD RESTORE'} {relative}")
         if not apply:
@@ -67,15 +56,12 @@ def restore(home, apply=False):
             saved.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(destination, saved, follow_symlinks=False)
         destination.parent.mkdir(parents=True, exist_ok=True)
-        if destination.is_symlink() or (link is not None and destination.exists()):
+        if destination.is_symlink():
             destination.unlink()
-        if link is not None:
-            destination.symlink_to(link)
-        else:
-            shutil.copy2(source, destination)
+        shutil.copy2(source, destination)
     if backup:
         print(f"Existing files backed up to {backup}; move this out of temporary storage to retain it.")
-    print(f"{len(changes)} file/link changes. Unrelated destination files are never deleted.")
+    print(f"{len(changes)} file changes. Unrelated destination files are never deleted.")
 
 
 def main():

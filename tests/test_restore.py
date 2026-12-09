@@ -36,24 +36,40 @@ class RestoreTests(unittest.TestCase):
             (agent / "settings.json").write_text("old settings")
             (agent / "skills").mkdir()
             (agent / "skills/domain-modeling").write_text("old skill entry")
+            shared = home / ".agents/skills/domain-modeling/SKILL.md"
+            shared.parent.mkdir(parents=True)
+            shared.write_text("existing shared skill")
             output = self.run_restore(home, True)
             backup = Path(output.split("Existing files backed up to ")[1].split(";")[0])
             try:
                 self.assertEqual((backup / ".pi/agent/settings.json").read_text(), "old settings")
-                self.assertEqual((backup / ".pi/agent/skills/domain-modeling").read_text(), "old skill entry")
+                self.assertFalse((backup / ".pi/agent/skills").exists())
                 self.assertEqual((agent / "auth.json").read_text(), "existing credentials")
                 self.assertNotIn("deviceId", json.loads((agent / "settings.json").read_text()))
                 self.assertEqual(
                     (home / "AGENTS.md").read_bytes(),
                     (restore.REPO / "home/AGENTS.md").read_bytes(),
                 )
-                self.assertEqual(len(list((home / ".agents/skills").glob("*/SKILL.md"))), 42)
-                link = agent / "skills/domain-modeling"
-                self.assertTrue(link.is_symlink())
-                self.assertEqual(link.resolve(), home / ".agents/skills/domain-modeling")
-                self.assertIn("0 file/link changes", self.run_restore(home, True))
+                self.assertEqual(shared.read_text(), "existing shared skill")
+                self.assertEqual(list((home / ".agents/skills").glob("*/SKILL.md")), [shared])
+                entry = agent / "skills/domain-modeling"
+                self.assertFalse(entry.is_symlink())
+                self.assertEqual(entry.read_text(), "old skill entry")
+                self.assertIn("0 file changes", self.run_restore(home, True))
             finally:
                 shutil.rmtree(backup)
+
+    def test_fresh_restore_excludes_skills_and_machine_extensions(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            self.run_restore(home, True)
+            agent = home / ".pi/agent"
+            self.assertFalse((home / ".agents").exists())
+            self.assertFalse((agent / "skills").exists())
+            self.assertFalse((agent / "extensions/finish-sound.ts").exists())
+            self.assertFalse((agent / "extensions/herdr-agent-state.ts").exists())
+            self.assertEqual(list((agent / "extensions").glob("orca-*")), [])
+            self.assertIn("0 file changes", self.run_restore(home, True))
 
     def test_symlink_parent_is_rejected_before_writing(self):
         with tempfile.TemporaryDirectory() as directory:
