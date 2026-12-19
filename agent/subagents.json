@@ -1,8 +1,10 @@
 {
-  "fallbackSubagent": "general",
+  "fallbackSubagent": "general-purpose",
   "showCost": true,
   "showModel": true,
-  "disableDefaultAgents": true,
+  "disableDefaultAgents": false,
   "scopeModels": true,
-  "viewerMarkdown": "assistant"
+  "viewerMarkdown": "assistant",
+  "toolDescriptionMode": "compact",
+  "workflowToolExposure": "deferred"
 }
