@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { dirname } from "node:path";
 import {
-	formatSkillsForPrompt,
 	stripFrontmatter,
 	truncateHead,
 	type ExtensionAPI,
@@ -106,7 +105,10 @@ export default function (pi: ExtensionAPI) {
 		requestedNames = new Set(request?.raw.match(/[\p{L}\p{N}_-]+/gu) ?? []);
 		pendingPrompt = undefined;
 		if (pi.getActiveTools().includes("Skill")) {
-			event.systemPromptOptions.sections.skills = formatSkillsForPrompt(skills, "indirect").trim();
+			const names = skills.filter((skill) => !skill.disableModelInvocation).map((skill) => skill.name);
+			event.systemPromptOptions.sections.skills = names.length
+				? `Available skills: ${names.join(", ")}. Call Skill() for descriptions.`
+				: "";
 		}
 		if (request?.instructions) return { message: { customType: "skill-instructions", content: request.instructions, display: false } };
 	});

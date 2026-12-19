@@ -93,8 +93,7 @@ test("Skill loads through Pi and handles catalog, deduplication, resets, errors 
 		assert.equal((await fire("input", { text: "$manual", source: "interactive", streamingBehavior: "steer" })).action, "transform");
 		const prompt = { systemPromptOptions: { skills, sections: { unrelated: "preserved" } } };
 		await fire("before_agent_start", prompt);
-		assert.match(prompt.systemPromptOptions.sections.skills, /<name>demo<\/name>/);
-		assert.doesNotMatch(prompt.systemPromptOptions.sections.skills, /<name>manual<\/name>|Use the read tool/);
+		assert.equal(prompt.systemPromptOptions.sections.skills, "Available skills: demo. Call Skill() for descriptions.");
 		assert.equal(prompt.systemPromptOptions.sections.unrelated, "preserved");
 		assert.match((await call()).content[0].text, /demo: Demo skill/);
 		assert.doesNotMatch((await call()).content[0].text, /manual/);
@@ -124,7 +123,7 @@ test("Skill loads through Pi and handles catalog, deduplication, resets, errors 
 			await fire("before_agent_start", event);
 			return event.systemPromptOptions.sections.skills;
 		};
-		assert.doesNotMatch(await promptRun("Please use `manual`."), /<name>manual<\/name>/);
+		assert.doesNotMatch(await promptRun("Please use `manual`."), /manual/);
 		assert.doesNotMatch((await call()).content[0].text, /manual/);
 		const manual = await call("manual");
 		assert.equal(manual.details.status, "loaded");
