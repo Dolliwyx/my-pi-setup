@@ -69,9 +69,11 @@ class RestoreTests(unittest.TestCase):
             self.assertFalse((agent / "subagent-manager").exists())
             self.assertEqual(
                 sorted(p.stem for p in (agent / "agents").glob("*.md")),
-                ["advisor", "explorer", "general", "researcher", "verifier", "worker"],
+                ["Plan"],
             )
-            self.assertTrue((agent / "themes/claude-code.json").is_file())
+            for theme in ("claude-code", "fx-color", "fx-dark"):
+                self.assertTrue((agent / f"themes/{theme}.json").is_file())
+            self.assertTrue((agent / "extensions/fx-style/index.ts").is_file())
             self.assertTrue((agent / "extensions/assistant-style/index.ts").is_file())
             self.assertTrue((agent / "extensions/skill/index.ts").is_file())
             self.assertFalse((agent / "extensions/finish-sound.ts").exists())
@@ -94,7 +96,8 @@ class RestoreTests(unittest.TestCase):
     def test_snapshot_has_portable_credentials_and_pinned_packages(self):
         settings = json.loads((restore.REPO / "agent/settings.json").read_text())
         self.assertNotIn("deviceId", settings)
-        for source in settings["packages"]:
+        for package in settings["packages"]:
+            source = package["source"] if isinstance(package, dict) else package
             self.assertIn("@", source.rsplit("/", 1)[-1])
         servers = json.loads((restore.REPO / "agent/mcp.json").read_text())["mcpServers"]
         self.assertEqual(servers["shortcut"]["headers"]["Authorization"], "Bearer ${SHORTCUT_TOKEN}")

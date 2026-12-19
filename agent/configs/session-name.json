@@ -1,0 +1,5 @@
+{
+  "autoName": "llm",
+  "llmModel": "openai-codex/gpt-6-luna",
+  "notifyOnAutoName": false
+}

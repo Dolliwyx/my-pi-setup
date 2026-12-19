@@ -4,10 +4,10 @@ Portable snapshot of my machine's [Pi coding agent](https://pi.dev) configuratio
 
 ## Restore on another machine
 
-Requires Python 3.10+, Git, Node.js 22.19+ and **Pi 1.8.0** (recorded in `snapshot.json`). On a POSIX system, install that Pi version with:
+Requires Python 3.10+, Git, Node.js 22.19+ and **Pi 1.10.0** (recorded in `snapshot.json`). On a POSIX system, install that Pi version with:
 
 ```sh
-npm install -g --ignore-scripts @earendil-works/pi-coding-agent@1.8.0
+npm install -g --ignore-scripts @earendil-works/pi-coding-agent@1.10.0
 git clone git@github.com:dolliwyx/my-pi-setup.git
 cd my-pi-setup
 python3 scripts/restore.py          # preview only
@@ -26,8 +26,8 @@ If enabling Shortcut or TeamBrain with token authentication, set `SHORTCUT_TOKEN
 | Repo path | Destination |
 | --- | --- |
 | `agent/` | `~/.pi/agent/` — settings, keybindings, model overrides, sanitized MCP config, extension and subagent preferences, rules, themes, prompts, presets and implementation playbook |
-| `extensions/` | `~/.pi/agent/extensions/` — portable custom extensions, including session-diff, assistant-style, Skill tool, preset and herdr-chat-lock |
-| `agent/agents/` | `~/.pi/agent/agents/` — six current subagent definitions |
+| `extensions/` | `~/.pi/agent/extensions/` — portable custom extensions, including session-diff, [fx-style](extensions/fx-style/README.md) (active with `fx-color`), assistant-style (disabled), Skill tool, preset and herdr-chat-lock |
+| `agent/agents/` | `~/.pi/agent/agents/` — built-in agents enabled with `general-purpose` fallback; `Plan.md` disables Plan |
 | `pi-agents/` | `~/.pi/agents/` — additional legacy agent definitions, kept in their original scope |
 | `home/AGENTS.md` | `~/AGENTS.md` — active home-level instructions, not a new global `~/.pi/agent/AGENTS.md` |
 | `settings.json` | `~/.pi/settings.json` — additional UI settings |
@@ -56,6 +56,7 @@ python3 -B -m unittest discover -s tests -v
 export PI_TEST_PACKAGE=/path/to/node_modules/@earendil-works/pi-coding-agent
 node --test extensions/session-diff/*.test.mjs
 node extensions/assistant-style/tests/run.mjs
+node extensions/fx-style/tests/run.mjs
 PI_DIST="$PI_TEST_PACKAGE/dist" node --test extensions/skill/skill.test.mjs
 ```
 
