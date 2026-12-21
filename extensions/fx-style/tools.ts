@@ -1,5 +1,6 @@
 import { stripVTControlCharacters } from "node:util";
-import { AssistantMessageComponent, ToolExecutionComponent, type Theme } from "@earendil-works/pi-coding-agent";
+import type { AssistantMessage } from "@earendil-works/pi-ai";
+import { AssistantMessageComponent, ToolExecutionComponent, UserMessageComponent, type Theme } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, visibleWidth, type Container } from "@earendil-works/pi-tui";
 import { agentTitle, agentView, type AgentDetails, type AgentState } from "./agents.ts";
 import { codemodeRows, type CodeModeDetails } from "./codemode.ts";
@@ -150,20 +151,48 @@ function issueRows({ exit, elapsed, reason, more, fullOutputPath }: ReturnType<t
 const hasImage = (tool: Tool) => tool.result?.content?.some(item => item.type === "image");
 const imageEscape = /\x1b_G|\x1b\]1337;File=|\x1bP[0-9;]*q/;
 
-function nativeRows(rows: string[], width: number, theme: Theme, image = false): string[] {
+// Images occupy fixed terminal cells. Only decorate the textual header, never the image or its reserved rows.
+function imageRows(rows: readonly string[], width: number, theme: Theme): readonly string[] {
 	const first = rows.findIndex(line => !imageEscape.test(line) && stripVTControlCharacters(line).trim());
 	if (first < 0) return rows;
-	const dot = theme.fg("text", "●");
-	if (image) {
-		// Images occupy fixed terminal cells. Only decorate the textual header, never the image or its reserved rows.
-		const line = rows[first];
-		const plain = stripVTControlCharacters(line);
-		const prefix = dot + (plain.startsWith(" ") ? "" : " ");
-		if (visibleWidth(plain.trimEnd()) + visibleWidth(prefix) > width) return rows;
-		return rows.map((row, index) => index === first ? truncateToWidth(prefix + row, width, "") : row);
+	const plain = stripVTControlCharacters(rows[first]);
+	const prefix = theme.fg("text", "●") + (plain.startsWith(" ") ? "" : " ");
+	if (visibleWidth(plain.trimEnd()) + visibleWidth(prefix) > width) return rows;
+	return rows.map((row, index) => index === first ? truncateToWidth(prefix + row, width, "") : row);
+}
+
+type Fold = { calls: ToolExecutionComponent[]; open: boolean };
+
+// Pi marks final-answer text as "stop" while streaming when the provider identifies it.
+// Other providers reach "stop" at message end. The same check works on session replay.
+function collectFolds(chat: Container, folds: WeakMap<ToolExecutionComponent, Fold>) {
+	const hiddenLabels = new Set<AssistantMessageComponent>();
+	let calls: ToolExecutionComponent[] = [];
+	let steps: AssistantMessageComponent[] = [];
+	for (const child of chat.children) {
+		if (child instanceof ToolExecutionComponent) {
+			folds.delete(child);
+			const tool = info(child);
+			if (tool.result && !tool.isPartial) calls.push(child);
+			continue;
+		}
+		if (child instanceof AssistantMessageComponent) {
+			const { lastMessage, hasToolCalls } = child as unknown as { lastMessage?: AssistantMessage; hasToolCalls: boolean };
+			if (!lastMessage) continue;
+			const { stopReason, content } = lastMessage;
+			if (hasToolCalls && content.some(block => block.type === "thinking")) steps.push(child);
+			const final = stopReason === "stop" && !hasToolCalls && content.some(block => block.type === "text" && block.text.trim());
+			if (!final && stopReason !== "aborted" && stopReason !== "error" && stopReason !== "length") continue;
+			if (final && calls.length) {
+				const fold = { calls, open: calls.some(call => info(call).expanded) };
+				for (const call of calls) folds.set(call, fold);
+				if (!fold.open) for (const step of steps) hiddenLabels.add(step);
+			}
+		} else if (!(child instanceof UserMessageComponent)) continue;
+		calls = [];
+		steps = [];
 	}
-	const last = rows.findLastIndex(line => stripVTControlCharacters(line).trim());
-	return rows.map((row, index) => index < first || index > last ? row : `${index === first ? dot : theme.fg("muted", index === last ? "└" : "│")} ${row}`);
+	return hiddenLabels;
 }
 
 // Group only adjacent simple calls. Issues retain a visible compact diagnosis and expand to native output.
@@ -172,7 +201,8 @@ export function installTools(enabled: () => boolean, theme: () => Theme, agentSt
 	const originalRender = proto.render;
 	const originalMouse = proto.handleMouse;
 	const groups = new WeakMap<ToolExecutionComponent, { group: ToolExecutionComponent[]; index: number }>();
-	const framed = new WeakSet<ToolExecutionComponent>();
+	const folds = new WeakMap<ToolExecutionComponent, Fold>();
+	const framed = new WeakMap<ToolExecutionComponent, { x: number; y: number; height: number }>();
 	type Completed = { label?: string; issue?: ReturnType<typeof toolIssue> | false; diagnosis?: ReturnType<typeof issueDetails> };
 	const completed = new WeakMap<Tool, Completed>();
 	const cacheFor = (tool: Tool) => {
@@ -195,16 +225,27 @@ export function installTools(enabled: () => boolean, theme: () => Theme, agentSt
 		originalDisplay.call(this);
 	};
 	let active = true;
-	const render = function (this: ToolExecutionComponent, width: number): string[] {
-		framed.delete(this);
-		if (!active || !enabled() || width < 6) return originalRender.call(this, width);
+	const renderCall = function (this: ToolExecutionComponent, width: number): readonly string[] {
+		if (width < 6) return originalRender.call(this, width);
 		const current = info(this);
 		if (!compact(this)) {
-			if (hasImage(current)) return nativeRows(originalRender.call(this, width), width, theme(), true);
+			if (hasImage(current)) return imageRows(originalRender.call(this, width), width, theme());
 			const native = originalRender.call(this, width - 2);
-			if (native.some(line => imageEscape.test(line))) return nativeRows(originalRender.call(this, width), width, theme(), true);
-			framed.add(this);
-			return nativeRows(native, width, theme());
+			if (native.some(line => imageEscape.test(line))) return imageRows(originalRender.call(this, width), width, theme());
+			// Default Pi boxes add padding on top of the tool spacer. Self-rendered cards may not.
+			const visible = (line: string) => !!stripVTControlCharacters(line).trim();
+			const first = native.findIndex(visible);
+			if (first < 0) return [];
+			const last = native.findLastIndex(visible);
+			const gap = stripVTControlCharacters(native[first]).startsWith(" ") ? "" : " ";
+			framed.set(this, { x: 1 + gap.length, y: first - 1, height: native.length });
+			const rows = [""];
+			const thm = theme();
+			for (let i = first; i <= last; i++) {
+				const rail = i === first ? thm.fg("text", "●") : thm.fg("muted", i === last ? "└" : "│");
+				rows.push(rail + gap + native[i]);
+			}
+			return rows;
 		}
 		const native = originalRender.call(this, width);
 		if (!native.length) return native;
@@ -247,12 +288,39 @@ export function installTools(enabled: () => boolean, theme: () => Theme, agentSt
 		if (agent?.continuation) lines.push(clip(muted(`${last ? " " : "│"} ${agent.continuation}`)));
 		return lines;
 	};
+	const render = function (this: ToolExecutionComponent, width: number): readonly string[] {
+		framed.delete(this);
+		if (!active || !enabled()) return originalRender.call(this, width);
+		const fold = folds.get(this);
+		if (!fold) return renderCall.call(this, width);
+		if (fold.calls[0] !== this) return fold.open ? renderCall.call(this, width) : [];
+		const count = fold.calls.length;
+		const title = `${fold.open ? "▾" : "▸"} ${count} tool call${count === 1 ? "" : "s"}`;
+		const header = ["", truncateToWidth(theme().fg("muted", title), width, "…")];
+		return fold.open ? header.concat(renderCall.call(this, width)) : header;
+	};
 	const mouse = function (this: ToolExecutionComponent, event: Parameters<typeof originalMouse>[0]) {
-		if (active && enabled() && compact(this) && info(this).result && event.type === "click" && event.button === "left" && event.y >= 0 && event.y < event.height) {
-			this.setExpanded(true);
-			return { handled: true } as const;
+		if (!active || !enabled()) return originalMouse.call(this, event);
+		const fold = folds.get(this);
+		const click = event.type === "click" && event.button === "left";
+		const handled = () => ({
+			handled: true as const,
+			target: { component: this, originX: event.screenX - event.x, originY: event.screenY - event.y, width: event.width, height: event.height },
+		});
+		if (fold?.calls[0] === this) {
+			if (click && event.y === 1) {
+				for (const call of fold.calls) call.setExpanded(!fold.open);
+				return handled();
+			}
+			if (event.y < 2 || !fold.open) return undefined;
+			event = { ...event, y: event.y - 2, height: event.height - 2 };
 		}
-		if (active && enabled() && framed.has(this)) return originalMouse.call(this, { ...event, x: event.x - 2, width: event.width - 2 });
+		if (compact(this) && info(this).result && click && event.y >= 0 && event.y < event.height) {
+			this.setExpanded(true);
+			return handled();
+		}
+		const frame = framed.get(this);
+		if (frame) return originalMouse.call(this, { ...event, x: event.x - frame.x, y: event.y + frame.y, height: frame.height, width: event.width - 2 });
 		return originalMouse.call(this, event);
 	};
 	proto.render = render;
@@ -261,11 +329,34 @@ export function installTools(enabled: () => boolean, theme: () => Theme, agentSt
 
 	function attach(chat: Container): () => void {
 		const original = chat.render;
-		const installed = function (this: Container, width: number): string[] {
+		// Let Pi lay out the remaining message content and retain its thinking visibility overrides.
+		const labels = new Map<AssistantMessageComponent, string>();
+		function syncLabels(hidden = new Set<AssistantMessageComponent>()) {
+			for (const [step, label] of labels) {
+				if (hidden.has(step)) continue;
+				step.setHiddenThinkingLabel(label);
+				labels.delete(step);
+			}
+			for (const step of hidden) {
+				const { hiddenThinkingLabel } = step as unknown as { hiddenThinkingLabel: string };
+				if (!hiddenThinkingLabel) continue;
+				labels.set(step, hiddenThinkingLabel);
+				step.setHiddenThinkingLabel("");
+			}
+		}
+		const installed = function (this: Container, width: number): readonly string[] {
+			if (!active || !enabled()) {
+				syncLabels();
+				return original.call(this, width);
+			}
+			syncLabels(collectFolds(this, folds));
 			let group: ToolExecutionComponent[] = [];
 			for (const child of this.children) {
-				if (child instanceof ToolExecutionComponent) groups.delete(child);
-				if (active && enabled() && compact(child) && info(child).toolName !== "codemode" && !issueFor(info(child))) {
+				if (child instanceof ToolExecutionComponent) {
+					groups.delete(child);
+					if (folds.get(child)?.open === false) { group = []; continue; }
+				}
+				if (compact(child) && info(child).toolName !== "codemode" && !issueFor(info(child))) {
 					groups.set(child, { group, index: group.length });
 					group.push(child);
 				} else if (!(child instanceof AssistantMessageComponent && !(child as any).contentContainer?.children?.length)) {
@@ -275,7 +366,13 @@ export function installTools(enabled: () => boolean, theme: () => Theme, agentSt
 			return original.call(this, width);
 		};
 		chat.render = installed;
-		return () => { if (chat.render === installed) chat.render = original; };
+		return () => {
+			if (chat.render === installed) chat.render = original;
+			syncLabels();
+			for (const child of chat.children) {
+				if (child instanceof ToolExecutionComponent) { folds.delete(child); groups.delete(child); }
+			}
+		};
 	}
 	return { attach, dispose() {
 		active = false;

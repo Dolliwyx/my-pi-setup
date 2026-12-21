@@ -9,8 +9,13 @@ import { fxEditorRows } from "../presentation.ts";
 import type { AgentDetails, AgentState } from "../agents.ts";
 
 initTheme("dark");
-const theme = new Theme({ accent: "#8ab4f8", userMessageText: "#ffffff", text: "#ffffff", muted: "#999999", borderMuted: "#666666", thinkingXhigh: "#cccccc", error: "#ff5555", warning: "#f0b000" }, { selectedBg: "#222222" }, "truecolor", { name: "fx-dark" });
-const plain = (component: { render(width: number): string[] }, width = 80) => component.render(width).map(line => stripVTControlCharacters(line).trimEnd());
+// Only the colors used by these rendering fixtures are needed.
+type Palette = ConstructorParameters<typeof Theme>;
+const theme = new Theme(
+	{ accent: "#8ab4f8", userMessageText: "#ffffff", text: "#ffffff", muted: "#999999", borderMuted: "#666666", thinkingXhigh: "#cccccc", error: "#ff5555", warning: "#f0b000" } as Palette[0],
+	{ selectedBg: "#222222" } as Palette[1], "truecolor", { name: "fx-dark" },
+);
+const plain = (component: { render(width: number): readonly string[] }, width = 80) => component.render(width).map(line => stripVTControlCharacters(line).trimEnd());
 
 test("standalone transcript renders rails and syntax-colored code without CC", () => {
 	const dispose = installTranscript(() => true, () => theme);
@@ -78,6 +83,120 @@ test("native tools group as fx branches, expand, and expose errors", () => {
 		assert(plain(chat).some(line => line.includes("command failed")));
 		assert(plain(chat).includes("● Read file.txt ✓"));
 	} finally { restore(); dispose.dispose(); }
+});
+
+test("a final answer folds all finished calls across progress updates, with mouse and Ctrl+O recovery", () => {
+	let enabled = true;
+	const tools = installTools(() => enabled, () => theme);
+	const chat = new Container();
+	const restore = tools.attach(chat);
+	try {
+		const call = (name: string, isError = false) => {
+			const component = new ToolExecutionComponent(name, name, {}, {}, undefined, { requestRender() {} } as any, process.cwd());
+			component.updateResult({ content: [{ type: "text", text: `${name} output` }], isError } as any);
+			chat.addChild(component);
+			return component;
+		};
+		const message = (text: string, stopReason: string) => ({ role: "assistant", content: [{ type: "text", text }], stopReason } as any);
+		const read = call("read");
+		chat.addChild(new AssistantMessageComponent(message("Checking", "toolUse")));
+		const code = call("codemode");
+		const bash = call("bash", true);
+		const other = call("custom_tool");
+		const answer = new AssistantMessageComponent();
+		chat.addChild(answer);
+		answer.updateContent(message("Working", "pending"), true);
+		assert(plain(chat).includes("● Read ✓"));
+		assert(plain(chat).includes("  bash output"));
+		answer.updateContent(message("Done", "stop"), true);
+		const folded = ["", "▸ 4 tool calls", "", " Checking", "", " Done"];
+		assert.deepEqual(plain(chat), folded);
+		answer.updateContent(message("Done", "stop"), false);
+		assert.deepEqual(plain(chat), folded);
+		const click = () => chat.handleMouse({ type: "click", button: "left", x: 3, y: 1, screenX: 3, screenY: 1, width: 80, height: plain(chat).length, shift: false, alt: false, ctrl: false });
+		assert(click()?.handled);
+		for (const name of ["read", "codemode", "bash", "custom_tool"]) assert(plain(chat).some(line => line.includes(`${name} output`)));
+		assert(click()?.handled);
+		assert.deepEqual(plain(chat), folded);
+		for (const tool of [read, code, bash, other]) tool.setExpanded(true);
+		assert(plain(chat).some(line => line.includes("custom_tool output")));
+		for (const tool of [read, code, bash, other]) tool.setExpanded(false);
+		assert.deepEqual(plain(chat), folded);
+		for (const width of [6, 12, 24]) assert(chat.render(width).every(line => visibleWidth(line) <= width));
+		enabled = false;
+		assert(plain(chat).some(line => line.includes("custom_tool output")));
+	} finally { restore(); tools.dispose(); }
+});
+
+test("folds remove hidden thinking placeholders, not progress text or visible reasoning", () => {
+	const tools = installTools(() => true, () => theme);
+	const chat = new Container();
+	const restore = tools.attach(chat);
+	try {
+		const step = new AssistantMessageComponent({ role: "assistant", stopReason: "toolUse", content: [
+			{ type: "thinking", thinking: "Reasoning" }, { type: "text", text: "Checking" }, { type: "toolCall", name: "read" },
+		] } as any, true, undefined, "Working…");
+		const call = new ToolExecutionComponent("read", "r", {}, {}, undefined, { requestRender() {} } as any, process.cwd());
+		call.updateResult({ content: [] } as any);
+		chat.addChild(step);
+		chat.addChild(call);
+		assert(plain(chat).includes(" Working…"));
+		chat.addChild(new AssistantMessageComponent({ role: "assistant", stopReason: "stop", content: [{ type: "text", text: "Done" }] } as any));
+		assert.deepEqual(plain(chat), ["", " Checking", "", "▸ 1 tool call", "", " Done"]);
+		step.setHideThinkingBlock(false);
+		assert(plain(chat).includes(" Reasoning"));
+		step.setHideThinkingBlock(true);
+		call.setExpanded(true);
+		assert(plain(chat).includes(" Working…"));
+		call.setExpanded(false);
+		assert(!plain(chat).includes(" Working…"));
+		restore();
+		assert(plain(chat).includes(" Working…"));
+		assert(plain(chat).includes("● Read ✓"));
+	} finally { restore(); tools.dispose(); }
+});
+
+test("replayed answers fold independently without swallowing interrupted or in-flight calls", () => {
+	const tools = installTools(() => true, () => theme);
+	const chat = new Container();
+	const restore = tools.attach(chat);
+	try {
+		const call = (path: string, partial = false) => {
+			const tool = new ToolExecutionComponent("read", path, { path }, {}, undefined, { requestRender() {} } as any, process.cwd());
+			tool.updateResult({ content: [] } as any, partial);
+			chat.addChild(tool);
+		};
+		const reply = (stopReason: string) => chat.addChild(new AssistantMessageComponent({ role: "assistant", content: [{ type: "text", text: "Reply" }], stopReason } as any));
+		call("interrupted"); reply("aborted");
+		call("first"); reply("stop");
+		call("unfinished"); chat.addChild(new UserMessageComponent("Next"));
+		call("second"); call("running", true); reply("stop");
+		call("new");
+		const lines = plain(chat);
+		assert.equal(lines.filter(line => line === "▸ 1 tool call").length, 2);
+		assert(!lines.some(line => /first|second/.test(line)));
+		for (const path of ["interrupted", "unfinished", "running", "new"]) assert(lines.some(line => line.includes(path)));
+	} finally { restore(); tools.dispose(); }
+});
+
+test("native and compact calls share one gap and align labels without shifting mouse targets", () => {
+	const tools = installTools(() => true, () => theme);
+	const chat = new Container();
+	const restore = tools.attach(chat);
+	try {
+		let hit: number[] | undefined;
+		const card = new ToolExecutionComponent("custom", "c", {}, {}, {
+			renderCall: () => new Text("Action", 0, 0),
+			renderResult: () => ({ render: () => ["Choose", "", "Cancel"], invalidate() {},
+				handleMouse(event) { hit = [event.x, event.y]; return { handled: true }; } }),
+		}, { requestRender() {} } as any, process.cwd());
+		card.updateResult({ content: [] } as any);
+		chat.addChild(card);
+		chat.addChild(new ToolExecutionComponent("read", "r", { path: "file" }, {}, undefined, { requestRender() {} } as any, process.cwd()));
+		assert.deepEqual(plain(chat), ["", "● Action", "│ Choose", "│", "└ Cancel", "", "● Read file …"]);
+		assert(chat.handleMouse({ type: "click", button: "left", x: 3, y: 4, screenX: 3, screenY: 4, width: 80, height: 7, shift: false, alt: false, ctrl: false })?.handled);
+		assert.deepEqual(hit, [1, 2]);
+	} finally { restore(); tools.dispose(); }
 });
 
 test("group redraws share live completion checks for partial and completed groups", () => {

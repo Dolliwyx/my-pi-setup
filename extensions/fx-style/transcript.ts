@@ -12,7 +12,7 @@ export function installTranscript(enabled: () => boolean, theme: () => Theme): (
 	const users = new WeakSet<object>();
 	const assistants = new WeakSet<object>();
 	let active = true;
-	const userRender = function (this: UserMessageComponent, width: number): string[] {
+	const userRender = function (this: UserMessageComponent, width: number): readonly string[] {
 		for (const source of this.children) {
 			if (!(source instanceof Markdown) || users.has(source)) continue;
 			users.add(source);
@@ -22,7 +22,7 @@ export function installTranscript(enabled: () => boolean, theme: () => Theme): (
 			const model = source as any;
 			let text = model.text;
 			const rail = new Markdown(text, 0, 0, model.theme, { ...model.defaultTextStyle, bgColor: undefined, bold: true }, model.options);
-			let cached: { source: string[]; rows: string[] } | undefined;
+			let cached: { source: readonly string[]; rows: string[] } | undefined;
 			source.invalidate = function () { invalidate.call(this); rail.invalidate(); cached = undefined; };
 			source.render = function (columns: number) {
 				if (!active || !enabled() || columns < 12) return native.call(this, columns);
@@ -40,7 +40,7 @@ export function installTranscript(enabled: () => boolean, theme: () => Theme): (
 		}
 		return originalUser.call(this, width);
 	};
-	const assistantRender = function (this: AssistantMessageComponent, width: number): string[] {
+	const assistantRender = function (this: AssistantMessageComponent, width: number): readonly string[] {
 		for (const source of (this as any).contentContainer?.children ?? []) {
 			if (!(source instanceof Markdown) || assistants.has(source)) continue;
 			assistants.add(source);
@@ -82,7 +82,7 @@ export function installTranscript(enabled: () => boolean, theme: () => Theme): (
 				const code = lines.map((line: string, index: number) => index > 0 && index < end && line.startsWith(indent) ? line.slice(indent.length) : line);
 				return fxCodeRows(code, token.lang || "", columns, trailingSpace, this.theme.codeBlockBorder);
 			};
-			let cached: { source: string[]; rows: string[] } | undefined;
+			let cached: { source: readonly string[]; rows: string[] } | undefined;
 			source.render = function (columns: number) {
 				if (!active || !enabled() || columns < 5) return originalRender.call(this, columns);
 				const lines = originalRender.call(this, columns - 1);
