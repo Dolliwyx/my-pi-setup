@@ -8,7 +8,6 @@
     "npm:@ff-labs/pi-fff@0.11.0",
     "npm:cc-safety-net@2.9.1",
     "npm:@ogulcancelik/pi-herdr@0.4.1",
-    "git:github.com/DietrichGebert/ponytail@ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10",
     "npm:@narumitw/pi-usage@0.70.5",
     "npm:@tintinweb/pi-subagents@0.26.3",
     {
@@ -16,9 +15,10 @@
       "extensions": []
     },
     "npm:pi-btw@0.8.1",
-    "npm:@nicknisi/pi-session-name@0.5.2",
+    "npm:@nicknisi/pi-session-name@0.5.3",
     "npm:@ssk_dev/rpiv-ask-user-question-lean@2.16.0",
-    "npm:@ssk_dev/rpiv-todo-lean@2.16.0"
+    "npm:@ssk_dev/rpiv-todo-lean@2.16.0",
+    "npm:pi-approval-guardian@0.8.0"
   ],
   "archimedes": {
     "sessionName": {
@@ -28,7 +28,7 @@
   "defaultProvider": "openai-codex",
   "defaultModel": "gpt-6.3-astra",
   "defaultThinkingLevel": "medium",
-  "hideThinkingBlock": false,
+  "hideThinkingBlock": true,
   "quietStartup": true,
   "enabledModels": [
     "openai-codex/gpt-6-luna",
@@ -83,7 +83,7 @@
     "{\"source\":\"npm:@narumitw/pi-usage@0.70.5\",\"scope\":\"user\"}": "0.70.5",
     "{\"source\":\"npm:@tintinweb/pi-subagents@0.26.3\",\"scope\":\"user\"}": "0.26.3",
     "{\"source\":\"npm:pi-cc-extensions@1.0.24\",\"scope\":\"user\"}": "1.0.24",
-    "{\"source\":\"npm:@nicknisi/pi-session-name\",\"scope\":\"user\"}": "0.5.2"
+    "{\"source\":\"npm:@nicknisi/pi-session-name\",\"scope\":\"user\"}": "0.5.3"
   },
   "followUpMode": "one-at-a-time",
   "transport": "auto",

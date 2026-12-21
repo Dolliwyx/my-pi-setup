@@ -1,5 +1,5 @@
 {
-  "codexFastMode": false,
+  "codexFastMode": true,
   "statuslineDisplay": {
     "template": "{windows}",
     "window": "{value} remaining ({window})",

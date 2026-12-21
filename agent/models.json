@@ -1,6 +1,9 @@
 {
   "providers": {
     "openai-codex": {
+      "models": [
+        { "id": "codex-auto-review", "name": "Codex Auto Review", "api": "openai-codex-responses", "contextWindow": 272000, "maxTokens": 10000 }
+      ],
       "modelOverrides": {
         "gpt-6.1-sol": {
           "contextWindow": 500000

@@ -19,10 +19,14 @@ MAPPINGS = (
 def restore(home, apply=False):
     home = home.resolve()
     changes = []
+    link = home / ".pi/agent/AGENTS.md"
+    target = Path("../../AGENTS.md")
     for source_name, target_name in MAPPINGS:
         source = REPO / source_name
         files = sorted(source.rglob("*")) if source.is_dir() else [source]
         for file in files:
+            if "node_modules" in file.relative_to(REPO).parts:
+                continue
             if file.is_symlink():
                 raise ValueError(f"Unexpected snapshot symlink: {file}")
             if not file.is_file():
@@ -31,6 +35,9 @@ def restore(home, apply=False):
             destination = home / target_name / relative
             if destination.is_symlink() or not destination.is_file() or destination.read_bytes() != file.read_bytes():
                 changes.append((file, destination))
+
+    if not link.is_symlink() or link.readlink() != target:
+        changes.append((None, link))
 
     # Preflight every path before modifying anything; never write through symlinks.
     for _, destination in changes:
@@ -55,9 +62,13 @@ def restore(home, apply=False):
             saved.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(destination, saved, follow_symlinks=False)
         destination.parent.mkdir(parents=True, exist_ok=True)
-        if destination.is_symlink():
-            destination.unlink()
-        shutil.copy2(source, destination)
+        if source is None:
+            destination.unlink(missing_ok=True)
+            destination.symlink_to(target)
+        else:
+            if destination.is_symlink():
+                destination.unlink()
+            shutil.copy2(source, destination)
     if backup:
         print(f"Existing files backed up to {backup}; move this out of temporary storage to retain it.")
     print(f"{len(changes)} file changes. Unrelated destination files are never deleted.")

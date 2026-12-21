@@ -32,6 +32,7 @@ class RestoreTests(unittest.TestCase):
             home = Path(directory)
             agent = home / ".pi/agent"
             agent.mkdir(parents=True)
+            (agent / "AGENTS.md").write_text("old instructions")
             (agent / "auth.json").write_text("existing credentials")
             (agent / "settings.json").write_text("old settings")
             (agent / "skills").mkdir()
@@ -43,6 +44,7 @@ class RestoreTests(unittest.TestCase):
             backup = Path(output.split("Existing files backed up to ")[1].split(";")[0])
             try:
                 self.assertEqual((backup / ".pi/agent/settings.json").read_text(), "old settings")
+                self.assertEqual((backup / ".pi/agent/AGENTS.md").read_text(), "old instructions")
                 self.assertFalse((backup / ".pi/agent/skills").exists())
                 self.assertEqual((agent / "auth.json").read_text(), "existing credentials")
                 self.assertNotIn("deviceId", json.loads((agent / "settings.json").read_text()))
@@ -75,7 +77,15 @@ class RestoreTests(unittest.TestCase):
                 self.assertTrue((agent / f"themes/{theme}.json").is_file())
             self.assertTrue((agent / "extensions/fx-style/index.ts").is_file())
             self.assertTrue((agent / "extensions/assistant-style/index.ts").is_file())
-            self.assertTrue((agent / "extensions/skill/index.ts").is_file())
+            self.assertEqual((agent / "AGENTS.md").readlink(), Path("../../AGENTS.md"))
+            self.assertTrue((agent / "AGENTS.md").samefile(home / "AGENTS.md"))
+            self.assertTrue((agent / "extensions/lean-tools.ts").is_file())
+            compact = agent / "extensions/compact-skills"
+            for name in ("index.ts", "package.json", "package-lock.json"):
+                self.assertTrue((compact / name).is_file())
+            self.assertFalse((compact / "node_modules").exists())
+            for name in ("skill", "session-diff"):
+                self.assertFalse((agent / "extensions" / name).exists())
             self.assertFalse((agent / "extensions/finish-sound.ts").exists())
             self.assertFalse((agent / "extensions/herdr-agent-state.ts").exists())
             self.assertEqual(list((agent / "extensions").glob("orca-*")), [])

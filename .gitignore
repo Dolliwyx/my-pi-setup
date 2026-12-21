@@ -31,6 +31,8 @@ extensions/herdr-agent-state.ts
 extensions/finish-sound.ts
 extensions/orca-*
 
+node_modules/
+
 # Python check artifacts
 __pycache__/
 *.pyc
