@@ -1,6 +1,8 @@
 # Writing and communication
 
-Identify the reader, what they know and what they should do or understand. Put that first. For an incident, separate confirmed impact, timing, unknowns and the next useful action. Never invent a cause, promise or reassurance.
+Identify the reader, what they know and what they should do or understand. Put that first. Separate background context from what the reader needs. Omit internal deliberations, private details and irrelevant troubleshooting notes from external communications.
+
+For an incident, separate confirmed impact, timing, unknowns and the next useful action. Never invent a cause, promise or reassurance.
 
 ## Edit in two passes
 

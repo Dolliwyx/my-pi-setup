@@ -33,6 +33,7 @@ If enabling Shortcut or TeamBrain with token authentication, set `SHORTCUT_TOKEN
 | `agent/agents/` | `~/.pi/agent/agents/` — built-in agents enabled with `general-purpose` fallback; `Plan.md` disables Plan |
 | `pi-agents/` | `~/.pi/agents/` — additional legacy agent definitions, kept in their original scope |
 | `home/AGENTS.md` | `~/AGENTS.md` — restore also links `~/.pi/agent/AGENTS.md` to `../../AGENTS.md` |
+| `home/handbook/` | `~/handbook/` — five task guides. Install the `visual-pr` skill separately for pull requests. |
 | `settings.json` | `~/.pi/settings.json` — additional UI settings |
 
 Shared and local skills (including `~/.agents/skills/`, `~/.pi/skills/` and `~/.pi/agent/skills/`) are intentionally excluded. Install them separately if needed. Package-provided skills come from their pinned packages. All declared npm packages are pinned to installed versions. The compact-skills extension uses its own npm lockfile. Transitive npm dependencies and external services are not fully locked.

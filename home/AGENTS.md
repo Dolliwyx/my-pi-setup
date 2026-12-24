@@ -15,6 +15,7 @@ Read the matching files in ~/handbook/ before the relevant work. Combine all mat
 | Task | File |
 | --- | --- |
 | Plan, implement, debug, test, refactor or review software | engineering.md |
+| Draft, open or update a pull request (PR) | pull-requests.md |
 | Draft, edit, translate or critique prose, documentation or UI copy | writing.md |
 | Define product scope, user journeys, interface behavior, layout or accessibility | product.md |
 | Investigate uncertain causes, challenge assumptions, compare options or design an experiment | thinking.md |
